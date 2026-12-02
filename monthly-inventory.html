@@ -1604,7 +1604,12 @@
         ];
         const LOCATION_NAMED_ADDITIONS = {
             main: { 'Front of House Supplies': SNACK_DRINK_ADDS_OCT_2026 },
-            rim:  { 'Front of House Supplies': SNACK_DRINK_ADDS_OCT_2026 },
+            rim:  {
+                'Front of House Supplies': SNACK_DRINK_ADDS_OCT_2026,
+                'Freezer': [
+                    { itemNumber: '', name: 'Ice Packs', brand: '', pack: '36 packs/cs', price: 13.96 }
+                ],
+            },
         };
         function applyLocationNamedAdditions(loc, data) {
             const adds = LOCATION_NAMED_ADDITIONS[loc];
@@ -1684,9 +1689,12 @@
             { section: 'Front of House Supplies', name: 'Pop Chips - Salt and Vinegar',     fromPack: '1/30pk', pack: '24 / 0.8 OZ', price: 20.67 },
             { section: 'Front of House Supplies', name: 'Pop Chips - BBQ',                  fromPack: '1/30pk', pack: '24 / 0.8 OZ', price: 20.67 },
         ];
-        function applyNamedItemUpdates(data) {
+        function applyNamedItemUpdates(data, loc) {
             let changed = false;
-            NAMED_ITEM_UPDATES.forEach(u => {
+            const updates = NAMED_ITEM_UPDATES.concat(loc === 'rim' ? [{
+                section: 'Freezer', name: 'Ice Packs', fromPack: '15packs/cs', pack: '36 packs/cs', price: 13.96
+            }] : []);
+            updates.forEach(u => {
                 const arr = data[u.section];
                 if (!Array.isArray(arr)) return;
                 arr.forEach(it => {
@@ -1804,7 +1812,7 @@
             // Fill missing prices from INVENTORY_DATA, and append any new items
             const pricesChanged = syncPricesFromConstant(data);
             const itemsAdded = applyLocationAdditions(loc, data);
-            const namedUpdated = applyNamedItemUpdates(data);
+            const namedUpdated = applyNamedItemUpdates(data, loc);
             const namedAdded = applyLocationNamedAdditions(loc, data);
             const numberedUpdated = applyNumberedItemUpdates(data);
             if (pricesChanged || itemsAdded || namedUpdated || namedAdded || numberedUpdated) {
