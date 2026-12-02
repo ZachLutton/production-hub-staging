@@ -780,7 +780,13 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
   const thighItem = bek.buildCatalog(require('./seed.json')).items.bek__121792;
   assert.equal(order.plainRecipeName('Chicken Thigh Sunday Station 5'), 'Chicken Thigh');
   assert.equal(order.filterCatalog(order.plainRecipeName('Chicken Thigh Sunday Station 5'), [thighItem], { solidOnly: true })[0].itemNumber, '121792');
-  assert.equal(order.resolvedCountUnit(thighItem), 'each');
+  assert.equal(order.resolvedCountUnit(Object.assign({}, thighItem, { countUnit: 'pound', countUnitChosen: true })), 'each');
+  assert.equal(order.pieceWeightLb(thighItem, 10, 'each'), 5 / 16);
+  const thighNeed = order.orderNeed(thighItem, { recipe: { quantity: 25, unit: 'lb', eachFactor: 10 }, countUnit: 'each' });
+  assert.equal(thighNeed.quantity, 80);
+  assert.equal(thighNeed.unit, 'each');
+  assert.equal(order.needText(thighNeed), '80 ea');
+  assert.equal(order.orderResult(thighItem, thighNeed, 20).amount, 1);
   assert.equal(order.piecesPerCase(thighItem), 128);
   assert.equal(order.orderResult(thighItem, { quantity: 80, unit: 'each', source: 'cook list' }, 20).amount, 1);
   assert.equal(order.recipeLineFor(thighItem, {

@@ -155,7 +155,7 @@
     }
     if (number === '028201') return 'jug';
     if (number === '774477') return 'container';
-    if (number === '121792' && !(item && item.countUnitChosen)) return 'each';
+    if (number === '121792') return 'each';
     if (number === '200305') return 'lb';
     if (number === '160016') {
       var parsleyPick = item && item.countUnitChosen ? canonUnit(item.countUnit) : '';
@@ -243,9 +243,9 @@
   }
 
   function pieceWeightLb(item, eachFactor, countUnit) {
+    if (String(item && item.itemNumber || '') === '121792') return 5 / 16;
     var edited = Number(eachFactor);
     if (edited > 0) return edited;
-    if (String(item && item.itemNumber || '') === '121792' && !(edited > 0)) return 5 / 16;
     if (isChipBag(item)) return chipBagLb();
     var unit = countUnit ? canonUnit(countUnit) : resolvedCountUnit(item);
     if (item && Number(item.lbPerUnit) > 0 && isPieceCountUnit(unit)) return Number(item.lbPerUnit);
@@ -1218,6 +1218,14 @@
   // Need and on hand are both in the count unit. Cases round up.
   function orderCases(item, need, onHand) {
     if (!need) return 0;
+    if (String(item && item.itemNumber || '') === '121792') {
+      var thighLb = 5 / 16;
+      var needEach = canonUnit(need.unit) === 'ea' || canonUnit(need.unit) === 'each'
+        ? Number(need.quantity) || 0
+        : (Number(need.quantity) || 0) / thighLb;
+      var heldEach = onHand == null || onHand === '' ? 0 : Number(onHand) || 0;
+      return casesToOrder(needEach, heldEach, poundsPerCase(item) / thighLb);
+    }
     if (pieceOrder(need)) return orderResult(item, need, onHand).amount;
     var pack = packAmount(item && item.pack);
     var countUnit = resolvedCountUnit(item);
@@ -1295,6 +1303,16 @@
   function orderExplain(item, need, onHand) {
     if (!need || !item) return '';
     var result = orderResult(item, need, onHand);
+    if (String(item && item.itemNumber || '') === '121792') {
+      var thighEach = canonUnit(need.unit) === 'ea' || canonUnit(need.unit) === 'each'
+        ? Number(need.quantity) || 0
+        : (Number(need.quantity) || 0) / (5 / 16);
+      var heldThighs = onHand == null || onHand === '' ? 0 : Number(onHand) || 0;
+      var leftThighs = thighEach - heldThighs;
+      if (!(leftThighs > 0)) leftThighs = 0;
+      return roundApprox(thighEach) + ' each need − ' + explainQty(heldThighs) + ' each on hand = '
+        + roundApprox(leftThighs) + ' each ÷ 128 each/cs → ' + result.amount + ' cs';
+    }
     if (!pieceOrder(need) && String(item && item.itemNumber || '') === '160016' && canonUnit(resolvedCountUnit(item)) === 'bunch' && canonUnit(need.unit) === 'lb') {
       var bunchLb = averagePieceLb(item) || (78 / 453.6);
       var needBunches = (Number(need.quantity) || 0) / bunchLb;
@@ -1722,6 +1740,13 @@
         source: (input.recipe && input.recipe.source) || 'recipe',
         reason: (input.recipe && input.recipe.reason) || ''
       }, input.countUnit || (item && item.countUnit));
+      if (String(item && item.itemNumber || '') === '121792' && canonUnit(plated.unit) === 'lb') {
+        plated.quantity = plated.quantity / (5 / 16);
+        plated.unit = 'each';
+        delete plated.convertedQuantity;
+        delete plated.convertedUnit;
+        delete plated.pieceQuantity;
+      }
       return plated;
     }
     var par = Number(input.standingPar) || 0;
