@@ -339,21 +339,36 @@
     });
   }
 
+  // A station title at the end of a page is not part of the ingredient.
+  function plainRecipeName(name) {
+    return String(name || '')
+      .replace(/\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+station\b.*$/i, '')
+      .replace(/\s+colonnade scaled recipes\b.*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function redOnionItemId(line) {
-    var name = fold(line && line.name);
+    var name = fold(plainRecipeName(line && line.name));
     if (!name) return '';
     if (/diced red onion|red onion diced/.test(name) || (/diced/.test(name) && /red onion/.test(name))) return 'bek__231714';
     if (name === 'red onion' || name === 'red onions') return 'bek__182907';
     return '';
   }
 
+  function isMeatCatalogId(id) {
+    var num = String(id || '').replace(/^bek__/, '');
+    return /^(121792|211262|500370|555070|202105|185095|168546|220607|492773|553780|138232|189197)$/.test(num);
+  }
+
   function forcedRecipeItemId(line) {
-    var name = fold(line && line.name);
+    var name = fold(plainRecipeName(line && line.name));
     var onion = redOnionItemId(line);
     if (onion) return onion;
     // The long USDA brisket line is the 70 lb meat, not a spice that happened to match the item.
     if (brisketMeatName(line) && (Number(line.pounds) || 0) >= 1) return 'bek__500370';
     if (/blackened redfish|blackening seasoning|blackened seasoning|chef paul prudhomme/.test(name)) return 'bek__774477';
+    if ((name === 'chicken thigh' || name === 'chicken thighs' || (/broilers or fryers/.test(name) && /thigh/.test(name))) && !/roasted|grilled|blackened|cooked/.test(name)) return 'bek__121792';
     if (/baking powder/.test(name)) return 'bek__696005';
     if (/baking soda/.test(name)) return 'bek__696131';
     if (/balsamic glaze|glaze balsamic/.test(name) && name.indexOf('vinegar') === -1) return 'bek__660356';
@@ -402,16 +417,24 @@
   function recipeOwner(line, matches) {
     var saved = savedMatch(line, matches);
     if (saved && saved.hideMode === 'ignore') return '';
-    var onion = redOnionItemId(line);
-    if (onion) return onion;
     if (isBrisketMeat(line)) return 'bek__500370';
-    var savedId = saved && saved.catalogId ? saved.catalogId : '';
-    if (!(savedId)) {
-      var forced = forcedRecipeItemId(line);
-      savedId = forced || (line && line.catalogId) || '';
+    var forced = forcedRecipeItemId(line);
+    var submitted = line && line.catalogId ? String(line.catalogId) : '';
+    var onion = redOnionItemId(line);
+    // The id Zach saved on this week's line wins for the two red onions.
+    // A bare name still picks the slab or the dice when that line has no id.
+    if (onion) return submitted || onion;
+    var savedId = saved && saved.catalogId ? String(saved.catalogId) : '';
+    if (isSeasoningLine(line) && isMeatCatalogId(savedId || submitted)) {
+      if (forced) return forced;
     }
-    if (isSeasoningLine(line) && savedId === 'bek__500370') return '';
-    return savedId;
+    if (savedId) {
+      if (isSeasoningLine(line) && savedId === 'bek__500370') return '';
+      return savedId;
+    }
+    if (forced) return forced;
+    if (isSeasoningLine(line) && submitted === 'bek__500370') return '';
+    return submitted;
   }
 
   function brisketImplicated(lines, matches) {
@@ -1897,6 +1920,7 @@
     usesSuggestedRecipe: usesSuggestedRecipe,
     forcedRecipeItemId: forcedRecipeItemId,
     redOnionItemId: redOnionItemId,
+    plainRecipeName: plainRecipeName,
     cookUsesPickledOnion: cookUsesPickledOnion,
     cookUsesCod: cookUsesCod,
     countGuideVisible: countGuideVisible,

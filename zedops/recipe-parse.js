@@ -108,10 +108,19 @@
         if (namedRow(raw) || opensWrap(lines, i)) skipping = false;
         else { i++; continue; }
       }
-      function absorbTail(index, ingredient) {
+      function isLayoutLine(line) {
+    var text = String(line || '').trim();
+    if (/^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+station\b/i.test(text)) return true;
+    if (/^colonnade scaled recipes\b/i.test(text)) return true;
+    if (/^generated on\b/i.test(text)) return true;
+    return false;
+  }
+
+  function absorbTail(index, ingredient) {
         while (index < lines.length) {
           var tail = String(lines[index]).trim();
           if (!tail || /^\s*Ingredient\b/i.test(lines[index])) { index++; continue; }
+          if (isLayoutLine(lines[index])) break;
           if (/Preparation Instructions/i.test(lines[index])) break;
           if (namedRow(lines[index]) || opensWrap(lines, index) || numbersOnlyRow(lines[index])) break;
           ingredient.name = cleanIngredientName((ingredient.name + ' ' + tail).trim());
@@ -129,7 +138,7 @@
       if (opensWrap(lines, i)) {
         var parts = [line];
         i++;
-        while (i < lines.length && !numbersOnlyRow(lines[i]) && !namedRow(lines[i]) && !/Preparation Instructions/i.test(lines[i])) {
+        while (i < lines.length && !numbersOnlyRow(lines[i]) && !namedRow(lines[i]) && !/Preparation Instructions/i.test(lines[i]) && !isLayoutLine(lines[i])) {
           var mid = String(lines[i]).trim();
           if (mid && !/^\s*Ingredient\b/i.test(lines[i])) parts.push(mid);
           i++;

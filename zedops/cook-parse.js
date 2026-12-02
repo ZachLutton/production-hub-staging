@@ -16,7 +16,7 @@
     [/3\s*oz\s+omelette|zedric'?s\s+3\s*oz\s+omelette/i, '393795', 'Egg Omelette W/cheddar Chs'],
     [/grilled\s+salmon/i, 'local_salmon_4oz', '4 oz salmon filets'],
     [/^beef\s+patty$/i, '185095', 'Beef Patty 4/1 90/10 Wide'],
-    [/^chicken\s+thigh$/i, '121792', 'Chicken Thigh Blsl Raw'],
+    [/^chicken\s+thighs?$/i, '121792', 'Chicken Thigh Blsl Raw'],
     [/marinated\s+cod\s+filet/i, '555070', 'Cod Loin 4 oz Skinless Pacific'],
     [/breakfast\s+sausage\s+patty/i, '492773', 'Turkey Sausage Patty Cooked'],
     [/sauced\s+meatball\s+1\s*oz/i, '522402', 'Meatball Italian 1 Oz Cooked'],

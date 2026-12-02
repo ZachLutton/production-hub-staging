@@ -311,8 +311,8 @@ test('cases always round up and an exact case does not', () => {
   };
   assert.equal(order.forcedRecipeItemId(savedLines.red_onion), 'bek__182907');
   assert.equal(order.forcedRecipeItemId(savedLines.diced_red_onion), 'bek__231714');
-  assert.equal(order.recipeLineFor({ id: 'bek__182907' }, savedLines).pounds, 1.5);
-  assert.equal(order.recipeLineFor({ id: 'bek__231714' }, savedLines).pounds, 21.6);
+  assert.equal(order.recipeLineFor({ id: 'bek__182907' }, savedLines), null);
+  assert.equal(order.recipeLineFor({ id: 'bek__231714' }, savedLines).pounds, 23.1);
   const swappedLines = {
     diced_red_onion: { name: 'Diced Red Onion', pounds: 21.8, catalogId: 'bek__182907', unit: 'lb' },
     red_onion: { name: 'Red Onion', pounds: 1.5, catalogId: 'bek__231714', unit: 'lb' }
@@ -323,16 +323,28 @@ test('cases always round up and an exact case does not', () => {
   };
   const slabItem = { id: 'bek__182907', itemNumber: '182907', name: slab.name, pack: slab.pack, countUnit: 'pound' };
   const dicedItem = { id: 'bek__231714', itemNumber: '231714', name: dicedOnion.name, pack: dicedOnion.pack, countUnit: 'pound' };
-  assert.equal(order.recipeLineFor(slabItem, swappedLines, swappedMap).pounds, 1.5);
-  assert.equal(order.recipeLineFor(dicedItem, swappedLines, swappedMap).pounds, 21.8);
+  const namedOnly = {
+    diced_red_onion: { name: 'Diced Red Onion', pounds: 21.8, unit: 'lb' },
+    red_onion: { name: 'Red Onion', pounds: 1.5, unit: 'lb' }
+  };
+  assert.equal(order.recipeLineFor(slabItem, namedOnly, swappedMap).pounds, 1.5);
+  assert.equal(order.recipeLineFor(dicedItem, namedOnly, swappedMap).pounds, 21.8);
+  const zachMapped = {
+    big: { name: 'Red Onion', pounds: 21.8, catalogId: 'bek__231714', unit: 'lb' },
+    small: { name: 'Diced Red Onion', pounds: 1.5, catalogId: 'bek__182907', unit: 'lb' }
+  };
+  assert.equal(order.recipeLineFor(dicedItem, zachMapped).pounds, 21.8);
+  assert.equal(order.recipeLineFor(slabItem, zachMapped).pounds, 1.5);
+  assert.equal(order.recipeLineFor(slabItem, swappedLines, swappedMap).pounds, 21.8);
+  assert.equal(order.recipeLineFor(dicedItem, swappedLines, swappedMap).pounds, 1.5);
   assert.equal(order.orderCases(dicedItem, { quantity: 21.8, unit: 'lb', source: 'recipe' }, 0), 3);
   assert.equal(order.orderCases(slabItem, { quantity: 1.5, unit: 'lb', source: 'recipe' }, 0), 1);
   assert.equal(order.redOnionItemId({ name: 'Red Onion, diced' }), 'bek__231714');
   const offMenu = { cookKnown: true, cookNames: ['Greek Chicken Bowl', 'BBQ Brisket Mac'] };
-  assert.equal(order.recipeLineFor(slabItem, swappedLines, swappedMap, offMenu), null);
-  assert.equal(order.recipeLineFor(dicedItem, swappedLines, swappedMap, offMenu).pounds, 21.8);
+  assert.equal(order.recipeLineFor(slabItem, namedOnly, swappedMap, offMenu), null);
+  assert.equal(order.recipeLineFor(dicedItem, namedOnly, swappedMap, offMenu).pounds, 21.8);
   const taco = { cookKnown: true, cookNames: ['Chipotle Honey Lime Fish Taco Bowl'] };
-  assert.equal(order.recipeLineFor(slabItem, swappedLines, swappedMap, taco).pounds, 1.5);
+  assert.equal(order.recipeLineFor(slabItem, namedOnly, swappedMap, taco).pounds, 1.5);
   assert.equal(order.cookUsesPickledOnion(['Pickled Red Onion']), true);
   assert.equal(order.countGuideVisible(slabItem, { cookKnown: true, cookNames: ['Greek Chicken Bowl'], need: 0, order: 0 }), false);
   assert.equal(order.countGuideVisible(slabItem, { cookKnown: true, cookNames: ['Pickled Red Onion'], need: 0, order: 0 }), true);
@@ -762,6 +774,18 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
   assert.equal(order.recipeLineFor(blackened, {
     seasoning: { name: "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends", pounds: 0.8, catalogId: '', unit: 'lb' }
   }).pounds, 0.8);
+  assert.equal(order.recipeLineFor(blackened, {
+    seasoning: { name: "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends", pounds: 0.8, catalogId: 'bek__211262', unit: 'lb' }
+  }).pounds, 0.8);
+  const thighItem = bek.buildCatalog(require('./seed.json')).items.bek__121792;
+  assert.equal(order.plainRecipeName('Chicken Thigh Sunday Station 5'), 'Chicken Thigh');
+  assert.equal(order.filterCatalog(order.plainRecipeName('Chicken Thigh Sunday Station 5'), [thighItem], { solidOnly: true })[0].itemNumber, '121792');
+  assert.equal(order.orderResult(thighItem, order.orderNeed(thighItem, { recipe: { quantity: 80, unit: 'lb' } }), 20).amount, 2);
+  assert.equal(order.recipeLineFor(thighItem, {
+    thigh: { name: 'Chicken Thigh Sunday Station 5', pounds: 80, unit: 'lb' }
+  }).pounds, 80);
+  assert.equal(parsed.purchases.some(function (row) { return /station/i.test(row.name); }), false);
+  assert.equal(recipe.purchaseByName(parsed, 'Chicken, broilers or fryers, dark meat, thigh, meat only, raw').pounds, 34.4);
   assert.equal(topSpice('Seeds, sesame seeds, whole, dried').itemNumber, '101922');
   assert.equal(topSpice('Syrups, maple').itemNumber, '793062');
   assert.equal(topSpice('Oil, sesame, salad or cooking').itemNumber, '779181');

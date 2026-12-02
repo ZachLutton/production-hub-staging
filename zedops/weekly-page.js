@@ -432,6 +432,7 @@
       var line = source[key];
       if (!line) return;
       var copy = Object.assign({ key: key }, line);
+      copy.name = ZedOrder.plainRecipeName(copy.name) || copy.name;
       var saved = state.matches && state.matches[key];
       if (saved && saved.hideMode === 'ignore') return;
       if (!(saved && saved.catalogId) && !ZedOrder.forcedRecipeItemId(copy) && !copy.catalogId && items.length) {
@@ -510,8 +511,7 @@
     var qty = 0;
     (state.pendingRecipe.purchases || []).forEach(function (row) {
       if (row.hideMode === 'ignore') return;
-      var onion = ZedOrder.redOnionItemId(row);
-      var owner = onion || row.catalogId;
+      var owner = ZedOrder.recipeOwner(row, state.matches);
       if (owner !== item.id) return;
       if (owner === 'bek__182907' && state.cook && !ZedOrder.cookUsesPickledOnion(cookDishNames())) return;
       if ((item.id === 'bek__555070' || String(item.itemNumber || '') === '555070') && state.cook && !ZedOrder.cookUsesCod(cookDishNames())) return;
@@ -1641,7 +1641,7 @@
   function assignInitialMatch(row, items) {
     var saved = state.matches[row.key];
     if (saved && (Object.prototype.hasOwnProperty.call(saved, 'catalogId') || saved.hideMode)) {
-      row.catalogId = ZedOrder.forcedRecipeItemId(row) || saved.catalogId || '';
+      row.catalogId = saved.catalogId || ZedOrder.forcedRecipeItemId(row) || '';
       row.eachFactor = saved.eachFactor == null ? '' : saved.eachFactor;
       row.hideMode = saved.hideMode || '';
       row.matchSaved = true;
