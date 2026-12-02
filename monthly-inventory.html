@@ -1496,8 +1496,8 @@
         //   staging_inventory/{location}/items
         //   staging_inventory/{location}/meals
         // This way deletes at one location don't affect the other, and deletes
-        // persist across months. Prices auto-sync from INVENTORY_DATA whenever
-        // the HTML is updated with a new BEK guide.
+        // persist across months. A missing price is filled from INVENTORY_DATA.
+        // A price already saved in Firebase is not replaced on load.
 
         function locationItemsRef(loc) { return db.ref('staging_inventory/' + loc + '/items'); }
         function locationMealsRef(loc) { return db.ref('staging_inventory/' + loc + '/meals'); }
@@ -1525,7 +1525,10 @@
             return out;
         }
 
-        // Apply latest INVENTORY_DATA prices to a saved items list (matching by item number)
+        // Seed a price from INVENTORY_DATA only when the saved row has none.
+        // A price already stored in Firebase is left alone, including a price that
+        // differs from this constant. After this, the constant is the starter list,
+        // not the source of truth: an edit in Firebase sticks across reloads.
         function syncPricesFromConstant(savedData) {
             const flatLatest = {};
             Object.keys(INVENTORY_DATA).forEach(sec => {
@@ -1537,10 +1540,13 @@
             Object.keys(savedData).forEach(sec => {
                 if (!Array.isArray(savedData[sec])) return;
                 savedData[sec].forEach(it => {
-                    if (it.itemNumber && flatLatest[it.itemNumber] !== undefined && it.price !== flatLatest[it.itemNumber]) {
-                        it.price = flatLatest[it.itemNumber];
-                        changed = true;
-                    }
+                    if (!it.itemNumber || flatLatest[it.itemNumber] === undefined) return;
+                    const saved = it.price;
+                    const missing = saved === undefined || saved === null || saved === '' || Number(saved) === 0;
+                    if (!missing) return;
+                    if (it.price === flatLatest[it.itemNumber]) return;
+                    it.price = flatLatest[it.itemNumber];
+                    changed = true;
                 });
             });
             return changed;
@@ -1795,7 +1801,7 @@
             SECTION_KEYS[loc] = keyMap;
             let data = reorderSectionsByConstant(unescapeItemsFromFirebase(raw));
             const before = JSON.parse(JSON.stringify(data));
-            // Sync any updated prices from the latest INVENTORY_DATA, and append any new items
+            // Fill missing prices from INVENTORY_DATA, and append any new items
             const pricesChanged = syncPricesFromConstant(data);
             const itemsAdded = applyLocationAdditions(loc, data);
             const namedUpdated = applyNamedItemUpdates(data);
