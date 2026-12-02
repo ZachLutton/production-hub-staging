@@ -780,12 +780,34 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
   const thighItem = bek.buildCatalog(require('./seed.json')).items.bek__121792;
   assert.equal(order.plainRecipeName('Chicken Thigh Sunday Station 5'), 'Chicken Thigh');
   assert.equal(order.filterCatalog(order.plainRecipeName('Chicken Thigh Sunday Station 5'), [thighItem], { solidOnly: true })[0].itemNumber, '121792');
-  assert.equal(order.orderResult(thighItem, order.orderNeed(thighItem, { recipe: { quantity: 80, unit: 'lb' } }), 20).amount, 2);
+  assert.equal(order.resolvedCountUnit(thighItem), 'each');
+  assert.equal(order.piecesPerCase(thighItem), 128);
+  assert.equal(order.orderResult(thighItem, { quantity: 80, unit: 'each', source: 'cook list' }, 20).amount, 1);
   assert.equal(order.recipeLineFor(thighItem, {
     thigh: { name: 'Chicken Thigh Sunday Station 5', pounds: 80, unit: 'lb' }
   }).pounds, 80);
   assert.equal(parsed.purchases.some(function (row) { return /station/i.test(row.name); }), false);
   assert.equal(recipe.purchaseByName(parsed, 'Chicken, broilers or fryers, dark meat, thigh, meat only, raw').pounds, 34.4);
+  assert.equal(recipe.purchaseByName(parsed, "Zedric's Egg Mix Base"), null);
+  assert.equal(recipe.purchaseByName(parsed, 'All Whites (100% Liquid Egg Whites)').pounds, 25.8);
+  assert.equal(recipe.purchaseByName(parsed, 'Egg, whole, raw, fresh').pounds, 79.3);
+  assert.equal(recipe.purchaseByName(parsed, 'Ground turkey, 93% lean, 7% fat, raw').pounds, 165.6);
+  assert.equal(recipe.purchaseByName(parsed, 'Sweet potato, raw, unprepared').pounds, 22.7);
+  const turkey = spices.bek__553780;
+  const potato = spices.bek__155882;
+  const whitesItem = spices.bek__393413;
+  const wholeEggs = spices.bek__120564;
+  assert.equal(order.forcedRecipeItemId({ name: 'Ground turkey, 93% lean, 7% fat, raw' }), 'bek__553780');
+  assert.equal(order.forcedRecipeItemId({ name: 'Sweet potato, raw, unprepared' }), 'bek__155882');
+  assert.equal(order.forcedRecipeItemId({ name: 'All Whites (100% Liquid Egg Whites)' }), 'bek__393413');
+  assert.equal(order.forcedRecipeItemId({ name: 'Egg, whole, raw, fresh' }), 'bek__120564');
+  assert.equal(order.recipeLineFor(turkey, { raw: { name: 'Ground Turkey Cooked', pounds: 141.5, unit: 'lb' } }).pounds, 165.6);
+  assert.equal(order.orderCases(turkey, { quantity: 165.6, unit: 'lb', source: 'recipe' }, 0), 9);
+  assert.equal(order.orderCases(potato, { quantity: 22.7, unit: 'lb', source: 'recipe' }, 0), 2);
+  assert.equal(order.recipeLineFor(whitesItem, { base: { name: "Zedric's Egg Mix Base", pounds: 88.5, unit: 'lb' } }).pounds, 22.1);
+  assert.equal(order.recipeLineFor(wholeEggs, { base: { name: "Zedric's Egg Mix Base", pounds: 88.5, unit: 'lb' } }).pounds, 66.2);
+  assert.equal(order.orderCases(whitesItem, { quantity: 25.8, unit: 'lb', source: 'recipe' }, 0), 1);
+  assert.equal(order.orderCases(wholeEggs, { quantity: 79.3, unit: 'lb', source: 'recipe' }, 0), 2);
   assert.equal(topSpice('Seeds, sesame seeds, whole, dried').itemNumber, '101922');
   assert.equal(topSpice('Syrups, maple').itemNumber, '793062');
   assert.equal(topSpice('Oil, sesame, salad or cooking').itemNumber, '779181');

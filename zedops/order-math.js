@@ -155,6 +155,7 @@
     }
     if (number === '028201') return 'jug';
     if (number === '774477') return 'container';
+    if (number === '121792' && !(item && item.countUnitChosen)) return 'each';
     if (number === '200305') return 'lb';
     if (number === '160016') {
       var parsleyPick = item && item.countUnitChosen ? canonUnit(item.countUnit) : '';
@@ -244,6 +245,7 @@
   function pieceWeightLb(item, eachFactor, countUnit) {
     var edited = Number(eachFactor);
     if (edited > 0) return edited;
+    if (String(item && item.itemNumber || '') === '121792' && !(edited > 0)) return 5 / 16;
     if (isChipBag(item)) return chipBagLb();
     var unit = countUnit ? canonUnit(countUnit) : resolvedCountUnit(item);
     if (item && Number(item.lbPerUnit) > 0 && isPieceCountUnit(unit)) return Number(item.lbPerUnit);
@@ -369,6 +371,10 @@
     if (brisketMeatName(line) && (Number(line.pounds) || 0) >= 1) return 'bek__500370';
     if (/blackened redfish|blackening seasoning|blackened seasoning|chef paul prudhomme/.test(name)) return 'bek__774477';
     if ((name === 'chicken thigh' || name === 'chicken thighs' || (/broilers or fryers/.test(name) && /thigh/.test(name))) && !/roasted|grilled|blackened|cooked/.test(name)) return 'bek__121792';
+    if (/ground turkey/.test(name)) return 'bek__553780';
+    if (/sweet potato/.test(name) && /raw|unprepared|roasted/.test(name)) return 'bek__155882';
+    if (/all whites|liquid egg white/.test(name)) return 'bek__393413';
+    if (/egg/.test(name) && /whole/.test(name) && /raw|fresh/.test(name)) return 'bek__120564';
     if (/baking powder/.test(name)) return 'bek__696005';
     if (/baking soda/.test(name)) return 'bek__696131';
     if (/balsamic glaze|glaze balsamic/.test(name) && name.indexOf('vinegar') === -1) return 'bek__660356';
@@ -452,6 +458,18 @@
     return hit;
   }
 
+  // Zedric's Egg Mix Base, 88.5 lb: 22.1 lb liquid whites and 66.2 lb whole eggs.
+  var EGG_MIX_BASE = 88.5;
+  var EGG_MIX_WHITES = 22.1;
+  var EGG_MIX_WHOLE = 66.2;
+  // Ground Turkey Cooked 141.5 lb is 165.6 lb of raw 93% turkey.
+  var TURKEY_COOKED_LB = 141.5;
+  var TURKEY_RAW_LB = 165.6;
+
+  function isEggMixBase(line) {
+    return /zedric s egg mix base/.test(fold(plainRecipeName(line && line.name)));
+  }
+
   function recipeLineFor(item, lines, matches, options) {
     var pounds = 0;
     var unit = 'lb';
@@ -465,6 +483,15 @@
       var line = lines[key];
       if (!line) return;
       var row = Object.assign({ key: key }, line);
+      if (isEggMixBase(row)) {
+        var baseLb = Number(row.pounds) || 0;
+        var itemNum = String(item && item.itemNumber || '');
+        var share = 0;
+        if (itemNum === '393413' || (item && item.id === 'bek__393413')) share = baseLb * EGG_MIX_WHITES / EGG_MIX_BASE;
+        if (itemNum === '120564' || (item && item.id === 'bek__120564')) share = baseLb * EGG_MIX_WHOLE / EGG_MIX_BASE;
+        if (share > 0) rows.push({ name: row.name, pounds: share, unit: 'lb' });
+        return;
+      }
       var owner = recipeOwner(row, matches);
       if (!item || owner !== item.id) return;
       if (isSeasoningLine(row) && isMeatItem(item)) return;
@@ -474,6 +501,7 @@
       var rowLb = Number(line.pounds) || 0;
       if (!(rowLb > 0)) return;
       if (brisket && !isBrisketMeat(line)) return;
+      if (/ground turkey cooked/.test(fold(plainRecipeName(line.name)))) rowLb = rowLb * TURKEY_RAW_LB / TURKEY_COOKED_LB;
       pounds += rowLb;
       unit = line.unit || unit;
       if (line.eachFactor) eachFactor = Number(line.eachFactor);
@@ -973,6 +1001,11 @@
 
   function piecesPerCase(item, eachFactor) {
     if (isCaseCountedPackaging(item)) return piecesInCase(item);
+    if (String(item && item.itemNumber || '') === '121792') {
+      var thighLb = Number(eachFactor) > 0 ? Number(eachFactor) : averagePieceLb(item);
+      var thighCase = poundsPerCase(item);
+      if (thighLb > 0 && thighCase > 0) return thighCase / thighLb;
+    }
     var pack = packAmount(item && item.pack);
     var edited = Number(eachFactor);
     var portion = edited > 0 ? edited : namePortionLb(item);
