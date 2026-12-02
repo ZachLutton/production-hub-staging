@@ -37,6 +37,15 @@ test('the Rim weekly list is the inventory list, not the BEK catalog', () => {
   assert.equal(weekly.mapRimParUnit('full stack'), 'each');
   const main = weekly.sectionsFromSnapshot(tables.main);
   assert.equal(main['Walk-in Cooler'][0].itemNumber, '106810');
+  const ice = sections.Freezer.filter(function (item) { return item.name === 'Ice Packs'; });
+  assert.equal(ice.length, 1);
+  assert.equal(ice[0].itemNumber, '');
+  assert.equal(ice[0].countUnit, 'case');
+  assert.equal(ice[0].eachPerCase, 36);
+  assert.equal(ice[0].pack, '36 packs/cs');
+  assert.equal(ice[0].price, 13.96);
+  assert.equal((main.Freezer || []).some(function (item) { return item.name === 'Ice Packs'; }), false);
+  assert.equal(fs.readFileSync(path.join(__dirname, 'weekly-page.js'), 'utf8').includes("name || '').trim() === 'Ice Packs'"), true);
   const logic = fs.readFileSync(path.join(__dirname, 'weekly-page.js'), 'utf8');
   assert.equal(logic.includes('staging_inventory/'), true);
   assert.equal(logic.includes('weekly-location-items.json'), true);

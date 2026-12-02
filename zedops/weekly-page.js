@@ -130,12 +130,45 @@
         }
         var versionRef = db.ref('staging_inventory/rim/itemsSeed');
         return versionRef.once('value').then(function (versionSnap) {
-          if (versionSnap.val() === RIM_GUIDE_SEED && !ZedWeekly.itemsNodeEmpty(current)) return current;
+          if (versionSnap.val() === RIM_GUIDE_SEED && !ZedWeekly.itemsNodeEmpty(current)) return patchRimIcePacks(current);
           return ref.set(payload).then(function () {
             return versionRef.set(RIM_GUIDE_SEED);
-          }).then(function () { return payload; });
+          }).then(function () { return patchRimIcePacks(payload); });
         });
       });
+    });
+  }
+  function patchRimIcePacks(raw) {
+    if (!raw || typeof raw !== 'object') return Promise.resolve(raw || {});
+    var freezerKey = null;
+    Object.keys(raw).forEach(function (key) {
+      if (ZedWeekly.unescapeSection(key) === 'Freezer') freezerKey = key;
+    });
+    if (!freezerKey) return Promise.resolve(raw);
+    var list = ZedWeekly.sectionsFromSnapshot(raw).Freezer || [];
+    var index = -1;
+    list.forEach(function (item, i) {
+      if (item && String(item.name || '').trim() === 'Ice Packs' && !String(item.itemNumber || '').trim()) index = i;
+    });
+    var fields = { name: 'Ice Packs', itemNumber: '', brand: '', pack: '36 packs/cs', price: 13.96, countUnit: 'case', eachPerCase: 36 };
+    var node = db.ref('staging_inventory/rim/items/' + freezerKey);
+    if (index >= 0) {
+      var current = list[index] || {};
+      if (current.pack === fields.pack && Number(current.price) === fields.price && current.countUnit === 'case' && Number(current.eachPerCase) === 36) {
+        return Promise.resolve(raw);
+      }
+      var next = Object.assign({}, current, fields);
+      if (current.weeklyIndex != null) next.weeklyIndex = current.weeklyIndex;
+      return node.child(String(index)).set(next).then(function () {
+        raw[freezerKey] = list.slice();
+        raw[freezerKey][index] = next;
+        return raw;
+      });
+    }
+    fields.weeklyIndex = list.length;
+    return node.child(String(list.length)).set(fields).then(function () {
+      raw[freezerKey] = list.concat([fields]);
+      return raw;
     });
   }
   function seedRimPars() {
@@ -1522,6 +1555,7 @@
     Object.keys(rimSections || {}).forEach(function (section) {
       (rimSections[section] || []).forEach(function (item, index) {
         if (!item || item.hidden === true) return;
+        if (!String(item.itemNumber || '').trim() && String(item.name || '').trim() === 'Ice Packs') return;
         var number = String(item.itemNumber || '');
         var id = itemIdForInventory(item);
         if ((number && guideNumbers[number]) || guideIds[id]) return;
