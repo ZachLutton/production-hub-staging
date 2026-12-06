@@ -212,6 +212,51 @@
     else list.push(made);
     return list;
   }
+  // Catalog items Zach added to the weekly sheet that are not on the BEK shelf guide.
+  // They show on the sheet only; the catalog in Firebase is not changed.
+  var SHELF_EXTRAS = [
+    { id: 'bek__137488', after: 'bek__685042', label: 'Spice Rack', tempZone: 'Dry' }
+  ];
+  function shelfExtra(id) {
+    for (var i = 0; i < SHELF_EXTRAS.length; i++) if (SHELF_EXTRAS[i].id === id) return SHELF_EXTRAS[i];
+    return null;
+  }
+  function shelfItem(id) {
+    var item = state.catalog && state.catalog.items && state.catalog.items[id];
+    var extra = shelfExtra(id);
+    if (!item || !extra) return item;
+    return Object.assign({}, item, { label: extra.label, tempZone: item.tempZone || extra.tempZone });
+  }
+  function withShelfExtraIds(ids) {
+    var list = ids || [];
+    SHELF_EXTRAS.forEach(function (extra) {
+      if (list.indexOf(extra.id) !== -1) return;
+      var item = shelfItem(extra.id);
+      if (!item || !ZedBek.isShown(item)) return;
+      var at = list.indexOf(extra.after);
+      if (at >= 0) list.splice(at + 1, 0, extra.id);
+      else list.push(extra.id);
+    });
+    return list;
+  }
+  function withShelfExtras(rows) {
+    var list = rows || [];
+    SHELF_EXTRAS.forEach(function (extra) {
+      var num = extra.id.replace(/^bek__/, '');
+      var has = list.some(function (row) {
+        return row && (row.id === extra.id || (row.item && String(row.item.itemNumber || '') === num));
+      });
+      if (has) return;
+      var item = shelfItem(extra.id);
+      if (!item || !ZedBek.isShown(item)) return;
+      var made = { id: extra.id, item: item, legacyKey: '', section: extra.label, source: 'guide' };
+      var at = -1;
+      list.forEach(function (row, index) { if (row && row.id === extra.after) at = index; });
+      if (at >= 0) list.splice(at + 1, 0, made);
+      else list.push(made);
+    });
+    return list;
+  }
   function idleSlab(row) {
     if (!row || !row.item) return false;
     var need = needFor(row, currentStore());
@@ -231,7 +276,7 @@
           rows.push({ id: item.id, item: item, legacyKey: '', section: item.label || '', source: shelf });
         });
       });
-      return Promise.resolve(withDicedOnion(rows));
+      return Promise.resolve(withShelfExtras(withDicedOnion(rows)));
     }
     return ensureInventory(loc).then(function (raw) {
       var sections = ZedWeekly.sectionsFromSnapshot(raw || {});
@@ -1342,8 +1387,9 @@
     var lines = [];
     var summaryIds = ZedCatalog.asList(state.catalog.shelf.guide).concat(ZedCatalog.asList(state.catalog.shelf.special));
     if (summaryIds.indexOf('bek__231714') === -1 && state.catalog.items.bek__231714) summaryIds.push('bek__231714');
+    withShelfExtraIds(summaryIds);
     summaryIds.forEach(function (id) {
-      var item = state.catalog.items[id];
+      var item = shelfItem(id);
       if (!item || !ZedBek.isShown(item) || item.kind === 'vendor_check') return;
       var row = { id: id, item: item, legacyKey: '', source: 'guide' };
       if (idleSlab(row)) return;
@@ -1527,11 +1573,12 @@
     var rim = rimStore();
     var ids = state.catalog ? ZedCatalog.asList(state.catalog.shelf.guide).concat(ZedCatalog.asList(state.catalog.shelf.special)) : [];
     if (ids.indexOf('bek__231714') === -1 && state.catalog && state.catalog.items && state.catalog.items.bek__231714) ids.push('bek__231714');
+    if (state.catalog) withShelfExtraIds(ids);
     var guideRows = [];
     var guideIds = {};
     var guideNumbers = {};
     ids.forEach(function (id) {
-      var item = state.catalog.items[id];
+      var item = shelfItem(id);
       if (!item || !ZedBek.isShown(item) || item.kind === 'vendor_check') return;
       var row = { id: id, item: item, legacyKey: '', source: 'guide', section: item.label || 'Colonnade' };
       if (idleSlab(row)) return;
@@ -2571,8 +2618,9 @@
     var list = stores();
     var orderIds = ZedCatalog.asList(state.catalog.shelf.guide).concat(ZedCatalog.asList(state.catalog.shelf.special));
     if (orderIds.indexOf('bek__231714') === -1 && state.catalog.items.bek__231714) orderIds.push('bek__231714');
+    withShelfExtraIds(orderIds);
     orderIds.forEach(function (id) {
-      var item = state.catalog.items[id];
+      var item = shelfItem(id);
       if (!item || !ZedBek.isShown(item) || item.kind === 'vendor_check') return;
       var parts = list.map(function (loc) {
         var row = { id: id, item: item, legacyKey: '', source: 'guide' };
@@ -2690,7 +2738,7 @@
         rows.push({ id: item.id, item: item, legacyKey: '', section: item.label || '', source: shelf });
       });
     });
-    return withDicedOnion(rows);
+    return withShelfExtras(withDicedOnion(rows));
   }
   function countSheetDate(loc) {
     var bags = [];
