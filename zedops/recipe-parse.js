@@ -211,6 +211,14 @@
     return blocks;
   }
 
+  function isBlackenedSeasoningName(name) {
+    var text = normalizeName(name);
+    if (!text) return false;
+    if (/blackened (chicken|mahi|beef|salmon|shrimp)/.test(text) && !/season|spice|blend|magic|cajun|prudhomme/.test(text)) return false;
+    if (/blackening/.test(text) || /chef paul/.test(text) || /cajun magic/.test(text) || /red fish magic|redfish magic/.test(text)) return true;
+    return /blacken/.test(text) && /season|spice|blend|magic|cajun|red fish|redfish/.test(text);
+  }
+
   function findByName(map, name) {
     return map[normalizeName(name)] || null;
   }
@@ -246,7 +254,7 @@
       recipe.ingredients.forEach(function (ingredient) {
         var key = normalizeName(ingredient.name);
         if (findByName(broadlineByName, ingredient.name)) return;
-        if (findByName(recipeByName, ingredient.name)) return;
+        if (findByName(recipeByName, ingredient.name) && !isBlackenedSeasoningName(ingredient.name)) return;
         addTotal(totals, ingredient.name, ingredient.pounds, recipe.name);
       });
     });

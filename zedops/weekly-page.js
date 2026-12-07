@@ -513,7 +513,7 @@
       var copy = Object.assign({ key: key }, line);
       copy.name = ZedOrder.plainRecipeName(copy.name) || copy.name;
       var saved = state.matches && state.matches[key];
-      if (saved && saved.hideMode === 'ignore') return;
+      if (saved && saved.hideMode === 'ignore' && ZedOrder.forcedRecipeItemId(copy) !== 'bek__774477') return;
       if (!(saved && saved.catalogId) && !ZedOrder.forcedRecipeItemId(copy) && !copy.catalogId && items.length) {
         var top = ZedOrder.filterCatalog(copy.name, items, { solidOnly: true, hidden: state.catalogHidden })[0];
         if (top) copy.catalogId = top.id;
@@ -589,8 +589,8 @@
     if (!item || !state.pendingRecipe) return 0;
     var qty = 0;
     (state.pendingRecipe.purchases || []).forEach(function (row) {
-      if (row.hideMode === 'ignore') return;
       var owner = ZedOrder.recipeOwner(row, state.matches);
+      if (row.hideMode === 'ignore' && owner !== 'bek__774477') return;
       if (owner !== item.id) return;
       if (owner === 'bek__182907' && state.cook && !ZedOrder.cookUsesPickledOnion(cookDishNames())) return;
       if ((item.id === 'bek__555070' || String(item.itemNumber || '') === '555070') && state.cook && !ZedOrder.cookUsesCod(cookDishNames())) return;
@@ -669,7 +669,13 @@
         return { amount: ZedOrder.casesToOrder(need.quantity, handOf(row, loc) || 0, size || 1), unit: 'cs' };
       }
     }
-    return ZedOrder.orderResult(row.item, need, handOf(row, loc));
+    var result = ZedOrder.orderResult(row.item, need, handOf(row, loc));
+    if (row.item && String(row.item.itemNumber || '') === '774477' && need && (need.source === 'recipe' || need.source === 'plate garnish') && result.unit === 'cs') {
+      var floorGap = ZedOrder.parGap(shownPar(row, loc), handOf(row, loc));
+      var floorCases = floorGap > 0 ? ZedOrder.orderCases(row.item, { quantity: floorGap, unit: ZedOrder.resolvedCountUnit(row.item), source: 'standing par' }, 0) : 0;
+      if (floorCases > (Number(result.amount) || 0)) result = { amount: floorCases, unit: 'cs' };
+    }
+    return result;
   }
   function orderLabel(result) {
     if (result && Number(result.plusCases) > 0) {
@@ -867,6 +873,74 @@
     select.value = pick.id;
   }
 
+  function renderSeasoningDebug() {
+    var wanted = '';
+    try { wanted = new URLSearchParams(location.search).get('debug') || ''; } catch (err) {}
+    var host = document.getElementById('seasoningDebug');
+    if (wanted !== '774477') {
+      if (host) host.hidden = true;
+      return;
+    }
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'seasoningDebug';
+      var due = document.getElementById('dueLine');
+      if (due && due.parentNode) due.parentNode.insertBefore(host, due);
+      else document.body.appendChild(host);
+    }
+    host.hidden = false;
+    host.style.cssText = 'margin:12px 0;padding:12px;border:2px solid #8a4b08;background:#fff8ee;font-size:14px;line-height:1.4';
+    var bag = state.recipe || {};
+    var meta = bag._meta || {};
+    var savedCount = Object.keys(bag).filter(function (key) { return key !== '_meta' && bag[key] && bag[key].name; }).length;
+    var seen = {};
+    var rows = [];
+    function consider(key, line, extra) {
+      var name = (line && line.name) || '';
+      var id = line && line.catalogId;
+      if (id !== 'bek__774477' && !/blacken|cajun|prudhomme|redfish|red fish/i.test(name)) return;
+      seen[key] = true;
+      var info = ZedOrder.explainSeasoningLine(Object.assign({ key: key }, line || {}), state.matches);
+      if (extra) info.reasons.unshift(extra);
+      rows.push(info);
+    }
+    Object.keys(bag).forEach(function (key) {
+      if (key === '_meta') return;
+      consider(key, bag[key]);
+    });
+    Object.keys(state.matches || {}).forEach(function (key) {
+      if (seen[key]) return;
+      var saved = state.matches[key] || {};
+      consider(key, { name: saved.name || key, pounds: 0, unit: '', catalogId: '' }, 'no pound line on this cook date');
+    });
+    var countedLb = 0;
+    rows.forEach(function (row) {
+      if (!row.counted) return;
+      var pounds = Number(row.pounds) || 0;
+      if (String(row.unit).toLowerCase().charAt(0) === 'g' && pounds >= 10) pounds = pounds / 453.59237;
+      countedLb += pounds;
+    });
+    countedLb = Math.round(countedLb * 1000) / 1000;
+    var dishes = [];
+    cookComponents(state.cook).forEach(function (row) {
+      if (row && /blackened/i.test(row.name || '')) dishes.push('Cook list: ' + row.name + ' · ' + (row.quantity || 0) + ' ' + (row.unit || 'ea'));
+    });
+    plateDishList(state.plate).forEach(function (row) {
+      if (row && /blackened/i.test(row.name || '')) dishes.push('Plate list: ' + row.name + ' · ' + (row.count || 0));
+    });
+    var lineHtml = rows.length ? '<table class="order-table"><thead><tr><th>Saved line</th><th>Amount</th><th>Match</th><th>Why</th></tr></thead><tbody>' + rows.map(function (row) {
+      return '<tr><td>' + esc(row.name) + '</td><td>' + esc(row.pounds + ' ' + (row.unit || 'lb')) + '</td><td>' + esc((row.hideMode ? row.hideMode + ' · ' : '') + (row.catalogId || row.owner || 'none')) + '</td><td>' + esc(row.reasons.join('; ')) + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<p>No saved ingredient line and no saved match mentions blackened seasoning, Cajun, or Chef Paul.</p>';
+    var verdict = countedLb > 0
+      ? 'These lines add ' + countedLb + ' lb to BEK 774477. The par is only the floor under that recipe amount.'
+      : 'Nothing in the saved recipe is feeding 774477, so the row stays on the standing par.';
+    host.innerHTML = '<h2>Blackened seasoning debug (774477)</h2>' +
+      '<p>Cook date ' + esc(state.weekKey || '(none)') + '. Approved file ' + esc(meta.fileName || '(none)') + '. ' + savedCount + ' ingredient lines saved. Screenshot this whole box.</p>' +
+      '<p>' + esc(verdict) + '</p>' + lineHtml +
+      '<p>' + (dishes.length ? esc(dishes.join(' · ')) : 'No Blackened Chicken or Blackened Mahi line on the cook list or plate list for this cook date.') + '</p>' +
+      '<p>The approved recipe keeps ingredient lines, not which dish they came from. A line counts only when its own name is the seasoning.</p>';
+  }
+
   function render() {
     var loc = currentStore();
     var storeView = document.getElementById('storeView');
@@ -909,6 +983,7 @@
     } catch (err) {
       showError(err);
     }
+    renderSeasoningDebug();
   }
 
   function hasApprovedRecipe() {
@@ -1933,6 +2008,11 @@
     (pending.purchases || []).forEach(function (row, index) {
       var factorEl = document.querySelector('[data-factor="' + index + '"]');
       if (factorEl) row.eachFactor = factorEl.value === '' ? '' : Number(factorEl.value);
+      if (ZedOrder.forcedRecipeItemId(row) === 'bek__774477') {
+        row.catalogId = 'bek__774477';
+        row.hideMode = '';
+        row.includeInOrder = true;
+      }
       if (row.hideMode === 'ignore') return;
       if (!row.catalogId && suggestionItems.length) {
         var top = ZedOrder.filterCatalog(row.name, suggestionItems, { solidOnly: true, hidden: state.catalogHidden })[0];

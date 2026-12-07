@@ -369,8 +369,7 @@
     if (onion) return onion;
     // The long USDA brisket line is the 70 lb meat, not a spice that happened to match the item.
     if (brisketMeatName(line) && (Number(line.pounds) || 0) >= 1) return 'bek__500370';
-    if (/blacken/.test(name) && /red\s*fish|redfish|season/.test(name)) return 'bek__774477';
-    if (/blackening/.test(name) || /chef paul prudhomme/.test(name)) return 'bek__774477';
+    if (isBlackenedSeasoningName(name)) return 'bek__774477';
     if ((name === 'chicken thigh' || name === 'chicken thighs' || (/broilers or fryers/.test(name) && /thigh/.test(name))) && !/roasted|grilled|blackened|cooked/.test(name)) return 'bek__121792';
     if (/ground turkey/.test(name)) return 'bek__553780';
     if (/sweet potato/.test(name) && /raw|unprepared|roasted/.test(name)) return 'bek__155882';
@@ -421,13 +420,22 @@
     where: 'Nov 4 scaled recipe'
   };
 
+  // Purchased blackened seasoning, not the chicken or mahi dish that uses it.
+  function isBlackenedSeasoningName(name) {
+    var text = fold(name);
+    if (!text) return false;
+    if (/blackened (chicken|mahi|beef|salmon|shrimp)/.test(text) && !/season|spice|blend|magic|cajun|prudhomme/.test(text)) return false;
+    if (/blackening/.test(text) || /chef paul/.test(text) || /cajun magic/.test(text) || /red fish magic|redfish magic/.test(text)) return true;
+    return /blacken/.test(text) && /season|spice|blend|magic|cajun|red fish|redfish/.test(text);
+  }
+
   function recipeOwner(line, matches) {
     var saved = savedMatch(line, matches);
+    var forced = forcedRecipeItemId(line);
+    // A saved Ignore on this spice was dropping the week's pounds. The recipe amount still counts.
+    if (forced === 'bek__774477') return forced;
     if (saved && saved.hideMode === 'ignore') return '';
     if (isBrisketMeat(line)) return 'bek__500370';
-    var forced = forcedRecipeItemId(line);
-    // Blackened seasoning is always 774477. A saved match on a meat or another spice was dropping it.
-    if (forced === 'bek__774477') return forced;
     var submitted = line && line.catalogId ? String(line.catalogId) : '';
     var onion = redOnionItemId(line);
     // The id Zach saved on this week's line wins for the two red onions.
@@ -444,6 +452,41 @@
     if (forced) return forced;
     if (isSeasoningLine(line) && submitted === 'bek__500370') return '';
     return submitted;
+  }
+
+  // Why a saved recipe line did or did not add to blackened seasoning 774477.
+  function explainSeasoningLine(line, matches) {
+    var row = Object.assign({ key: line && line.key || '' }, line || {});
+    var saved = savedMatch(row, matches);
+    var name = plainRecipeName(row.name) || row.name || '';
+    var pounds = Number(row.pounds) || 0;
+    var unit = row.unit || '';
+    var owner = recipeOwner(row, matches);
+    var reasons = [];
+    if (!name) reasons.push('line has no name');
+    if (isBlackenedSeasoningName(name)) reasons.push('name matches blackened seasoning');
+    else reasons.push('name does not match blackened seasoning');
+    if (saved && saved.hideMode === 'ignore') reasons.push('saved match is Ignore');
+    if (saved && saved.catalogId) reasons.push('saved match ' + saved.catalogId);
+    else if (saved) reasons.push('saved match has no BEK item');
+    else reasons.push('no saved match');
+    if (row.catalogId) reasons.push('line item ' + row.catalogId);
+    if (!(pounds > 0)) reasons.push('amount is not a positive weight');
+    else if (canonUnit(unit) === 'g' && pounds >= 10) reasons.push(pounds + ' g converts to ' + (Math.round(pounds / 453.59237 * 1000) / 1000) + ' lb');
+    else if (unit && canonUnit(unit) !== 'lb') reasons.push('unit is ' + unit);
+    if (owner === 'bek__774477' && pounds > 0) reasons.push('counted toward 774477');
+    else if (owner && owner !== 'bek__774477') reasons.push('counted toward ' + owner + ' instead');
+    else reasons.push('not counted toward 774477');
+    return {
+      name: name,
+      pounds: pounds,
+      unit: unit || 'lb',
+      catalogId: row.catalogId || '',
+      hideMode: saved && saved.hideMode || '',
+      owner: owner || '',
+      counted: owner === 'bek__774477' && pounds > 0,
+      reasons: reasons
+    };
   }
 
   function brisketImplicated(lines, matches) {
@@ -503,6 +546,10 @@
     rows.forEach(function (line) {
       var rowLb = Number(line.pounds) || 0;
       if (!(rowLb > 0)) return;
+      if (canonUnit(line.unit) === 'g' && rowLb >= 10) {
+        rowLb = rowLb / 453.59237;
+        line = Object.assign({}, line, { unit: 'lb' });
+      }
       if (brisket && !isBrisketMeat(line)) return;
       if (/ground turkey cooked/.test(fold(plainRecipeName(line.name)))) rowLb = rowLb * TURKEY_RAW_LB / TURKEY_COOKED_LB;
       pounds += rowLb;
@@ -1587,7 +1634,7 @@
       [/black pepper|pepper black/, /pepper black/],
       [/oregano/, /oregano/],
       [/thyme/, /thyme/],
-      [/blackened|blackening|redfish magic|red fish magic/, /blackened|red fish|redfish/],
+      [/blackened|blackening|redfish magic|red fish magic|cajun magic|blackening spice/, /blackened|red fish|redfish/],
       [/maple/, /maple|syrup/],
       [/sesame oil|oil sesame/, /oil sesame/],
       [/lime juice/, /juice lime|lime juice/],
@@ -2001,6 +2048,8 @@
     isMeatItem: isMeatItem,
     brisketLibrary: function () { return { name: BRISKET_LIBRARY.name, pounds: BRISKET_LIBRARY.pounds, grams: BRISKET_LIBRARY.grams, where: BRISKET_LIBRARY.where }; },
     recipeLineFor: recipeLineFor,
+    explainSeasoningLine: explainSeasoningLine,
+    isBlackenedSeasoningName: isBlackenedSeasoningName,
     isGlazeSauceOrCondiment: isGlazeSauceOrCondiment,
     isPortionPacket: isPortionPacket,
     packAmount: packAmount,

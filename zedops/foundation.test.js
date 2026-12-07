@@ -270,8 +270,8 @@ test('the count week is the Tuesday it is due, in Chicago, and prices wait for t
   assert.equal(page.indexOf('id="recipeTools"') < page.indexOf('id="storeView"'), true);
   assert.equal(page.indexOf('id="orderSummary"') < page.indexOf('id="storeView"'), true);
   assert.equal(page.indexOf('id="storeView"') < page.indexOf('id="adminTools"'), true);
-  assert.equal(page.includes('Build 20261104bx'), true);
-  assert.equal(page.includes('weekly-page.js?v=20261104bx'), true);
+  assert.equal(page.includes('Build 20261104by'), true);
+  assert.equal(page.includes('weekly-page.js?v=20261104by'), true);
   assert.equal(logic.includes('var recipeNeeded'), true);
   assert.equal(page.includes('id="pdfOnHand"'), true);
   assert.equal(page.includes('button:disabled'), true);

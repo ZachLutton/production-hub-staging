@@ -781,6 +781,37 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
     seasoning: { name: "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends", pounds: 0.8, catalogId: 'bek__774146', unit: 'lb' }
   }, { seasoning: { catalogId: 'bek__774146' } }).pounds, 0.8);
   assert.equal(order.forcedRecipeItemId({ name: 'Seasoning, blackened red fish' }), 'bek__774477');
+  assert.equal(order.forcedRecipeItemId({ name: 'blackening spice' }), 'bek__774477');
+  assert.equal(order.forcedRecipeItemId({ name: 'Cajun Magic' }), 'bek__774477');
+  assert.equal(order.forcedRecipeItemId({ name: 'Blackened Mahi Mahi 4 oz' }), '');
+  assert.equal(order.forcedRecipeItemId({ name: '4 oz Blackened Chicken Breast' }), '');
+  assert.equal(order.recipeLineFor(blackened, {
+    cajun_magic: { name: 'Cajun Magic', pounds: 0.8, unit: 'lb' }
+  }, { cajun_magic: { hideMode: 'ignore', catalogId: 'bek__774146' } }).pounds, 0.8);
+  assert.equal(order.recipeLineFor(blackened, {
+    dish: { name: 'Blackened Mahi Mahi 4 oz', pounds: 28.3, unit: 'lb' }
+  }), null);
+  assert.equal(order.recipeLineFor(blackened, {
+    grams: { name: 'blackening seasoning', pounds: 362.9, unit: 'g' }
+  }).pounds, 0.8);
+  const nested = recipe.parseScaledRecipes([
+    'Water 1 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Water 453 1 100%',
+    'Monday Final Mix In Mixer',
+    'Blackening Seasoning 0.8 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Paprika 90 0.2 25%',
+    'Blackened Mahi Mahi 4 oz 28.3 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Blackening Seasoning 272 0.6 2%',
+    '4 oz Blackened Chicken Breast 96.4 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Blackening Seasoning 90 0.2 0.2%'
+  ].join('\n'));
+  const nestedSeasoning = recipe.purchaseByName(nested, 'Blackening Seasoning');
+  assert.equal(nestedSeasoning.pounds, 0.8);
+  assert.deepEqual(nestedSeasoning.sources, ['Blackened Mahi Mahi 4 oz', '4 oz Blackened Chicken Breast']);
   assert.equal(order.orderCases(blackened, { quantity: 0.8, unit: 'lb', source: 'recipe' }, 0), 1);
   const blackenedPar = order.orderNeed(blackened, { standingPar: 1, countUnit: 'container' });
   assert.equal(blackenedPar.source, 'standing par');
