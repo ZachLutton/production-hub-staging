@@ -777,6 +777,19 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
   assert.equal(order.recipeLineFor(blackened, {
     seasoning: { name: "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends", pounds: 0.8, catalogId: 'bek__211262', unit: 'lb' }
   }).pounds, 0.8);
+  assert.equal(order.recipeLineFor(blackened, {
+    seasoning: { name: "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends", pounds: 0.8, catalogId: 'bek__774146', unit: 'lb' }
+  }, { seasoning: { catalogId: 'bek__774146' } }).pounds, 0.8);
+  assert.equal(order.forcedRecipeItemId({ name: 'Seasoning, blackened red fish' }), 'bek__774477');
+  assert.equal(order.orderCases(blackened, { quantity: 0.8, unit: 'lb', source: 'recipe' }, 0), 1);
+  const blackenedPar = order.orderNeed(blackened, { standingPar: 1, countUnit: 'container' });
+  assert.equal(blackenedPar.source, 'standing par');
+  assert.equal(blackenedPar.quantity, 1);
+  assert.equal(order.orderCases(blackened, blackenedPar, 0), 1);
+  const blackenedRecipe = order.orderNeed(blackened, { recipe: { quantity: 0.8, unit: 'lb' }, standingPar: 1, countUnit: 'container' });
+  assert.equal(blackenedRecipe.quantity, 0.8);
+  assert.equal(blackenedRecipe.source, 'recipe');
+  assert.equal(order.orderResult(blackened, blackenedRecipe, 0).amount, 1);
   const thighItem = bek.buildCatalog(require('./seed.json')).items.bek__121792;
   assert.equal(order.plainRecipeName('Chicken Thigh Sunday Station 5'), 'Chicken Thigh');
   assert.equal(order.filterCatalog(order.plainRecipeName('Chicken Thigh Sunday Station 5'), [thighItem], { solidOnly: true })[0].itemNumber, '121792');

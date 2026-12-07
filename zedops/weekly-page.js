@@ -215,7 +215,8 @@
   // Catalog items Zach added to the weekly sheet that are not on the BEK shelf guide.
   // They show on the sheet only; the catalog in Firebase is not changed.
   var SHELF_EXTRAS = [
-    { id: 'bek__137488', after: 'bek__685042', label: 'Spice Rack', tempZone: 'Dry' }
+    { id: 'bek__137488', after: 'bek__685042', label: 'Spice Rack', tempZone: 'Dry' },
+    { id: 'bek__774477', after: 'bek__774411', label: 'Saute Line', tempZone: 'Dry' }
   ];
   function shelfExtra(id) {
     for (var i = 0; i < SHELF_EXTRAS.length; i++) if (SHELF_EXTRAS[i].id === id) return SHELF_EXTRAS[i];
@@ -602,6 +603,7 @@
     var saved = parRecord(row, loc);
     if (saved) return parOf(row, loc);
     if (row.item && ZedOrder.isStationSupply(row.item) && row.item.guidePar != null) return Number(row.item.guidePar) || 0;
+    if (row.item && String(row.item.itemNumber || '') === '774477' && row.item.guidePar != null) return Number(row.item.guidePar) || 0;
     return parOf(row, loc);
   }
   function needFor(row, loc) {
@@ -630,7 +632,8 @@
     var packet = ZedOrder.isPortionPacket(row.item);
     var packaging = ZedOrder.isCaseCountedPackaging(row.item);
     var parSaved = parRecord(row, loc);
-    var usePar = station || packaging || packet || !(fromRecipe || ZedOrder.isFoodItem(row.item));
+    var blackenedPar = String(row.item && row.item.itemNumber || '') === '774477' && !fromRecipe;
+    var usePar = station || packaging || packet || blackenedPar || !(fromRecipe || ZedOrder.isFoodItem(row.item));
     var parNumber = shownPar(row, loc);
     var mathItem = row.item;
     if (station && row.item.orderRole !== 'food') mathItem = Object.assign({}, row.item, { orderRole: 'supply' });
@@ -1652,8 +1655,14 @@
           rimGap: rimGap
         });
         var supplyRow = ZedOrder.supplyParOrderRow(item) || row.source === 'inventory';
-        if (!supplyRow && !(rimGap > 0) && listDriven && !(hubNeed && hubNeed.quantity > 0) && !(hubOrder && hubOrder.amount > 0)) return '';
-        if (!supplyRow && !(rimGap > 0) && !listDriven && !(ordered.amount > 0) && !(hubGap > 0)) return '';
+        var recipeHit = ZedOrder.recipeLineFor(item, recipeForOrder(), state.matches, {
+          cookKnown: !!state.cook,
+          cookNames: cookDishNames()
+        });
+        var recipeNeeded = !!(recipeHit && Number(recipeHit.pounds) > 0);
+        var ordering = !!(ordered && Number(ordered.amount) > 0);
+        var shortPar = hubGap > 0 || rimGap > 0;
+        if (!supplyRow && !recipeNeeded && !(hubNeed && hubNeed.quantity > 0) && !ordering && !shortPar) return '';
         var colonnade = 'par ' + (hubPar || 0);
         if (listDriven && hubNeed && hubNeed.quantity > 0) colonnade += '<div>' + esc(ZedOrder.needText(hubNeed)) + '</div>';
         var rimHandText = rimHand == null || rimHand === '' ? '—' : handLabel(row, rim);

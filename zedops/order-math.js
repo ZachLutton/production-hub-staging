@@ -369,7 +369,8 @@
     if (onion) return onion;
     // The long USDA brisket line is the 70 lb meat, not a spice that happened to match the item.
     if (brisketMeatName(line) && (Number(line.pounds) || 0) >= 1) return 'bek__500370';
-    if (/blackened redfish|blackening seasoning|blackened seasoning|chef paul prudhomme/.test(name)) return 'bek__774477';
+    if (/blacken/.test(name) && /red\s*fish|redfish|season/.test(name)) return 'bek__774477';
+    if (/blackening/.test(name) || /chef paul prudhomme/.test(name)) return 'bek__774477';
     if ((name === 'chicken thigh' || name === 'chicken thighs' || (/broilers or fryers/.test(name) && /thigh/.test(name))) && !/roasted|grilled|blackened|cooked/.test(name)) return 'bek__121792';
     if (/ground turkey/.test(name)) return 'bek__553780';
     if (/sweet potato/.test(name) && /raw|unprepared|roasted/.test(name)) return 'bek__155882';
@@ -425,6 +426,8 @@
     if (saved && saved.hideMode === 'ignore') return '';
     if (isBrisketMeat(line)) return 'bek__500370';
     var forced = forcedRecipeItemId(line);
+    // Blackened seasoning is always 774477. A saved match on a meat or another spice was dropping it.
+    if (forced === 'bek__774477') return forced;
     var submitted = line && line.catalogId ? String(line.catalogId) : '';
     var onion = redOnionItemId(line);
     // The id Zach saved on this week's line wins for the two red onions.
@@ -1732,7 +1735,17 @@
     }
     if (isFoodItem(item) || (input.forceFood && !isRetailResale(item))) {
       var recipeQty = input.recipe ? Number(input.recipe.quantity) || 0 : 0;
-      if (!(recipeQty > 0)) return { quantity: 0, unit: 'lb', eachFactor: null, source: 'recipe' };
+      if (!(recipeQty > 0)) {
+        if (String(item && item.itemNumber || '') === '774477' && Number(input.standingPar) > 0) {
+          return {
+            quantity: Number(input.standingPar),
+            unit: input.countUnit || resolvedCountUnit(item),
+            eachFactor: null,
+            source: 'standing par'
+          };
+        }
+        return { quantity: 0, unit: 'lb', eachFactor: null, source: 'recipe' };
+      }
       var plated = withVolume(item, {
         quantity: recipeQty,
         unit: (input.recipe && input.recipe.unit) || 'lb',
