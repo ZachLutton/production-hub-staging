@@ -42,14 +42,46 @@
     return { name: match[1].trim(), pounds: Number(match[2]) };
   }
 
+  function rowFromMeasure(hit) {
+    if (!hit) return null;
+    var grams = num(hit.grams);
+    var pounds = num(hit.pounds);
+    if (pounds == null) return null;
+    if (!(pounds > 0) && grams > 0) pounds = grams / 453.59237;
+    return { name: hit.name, grams: grams, pounds: pounds, ratio: hit.ratio || '' };
+  }
+
+  // One PDF line can hold two ingredients when their columns land on the same baseline.
+  function splitDataRows(line) {
+    var text = String(line || '').trim();
+    if (!text) return [];
+    var re = /((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s+((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?%))?/g;
+    var marks = [];
+    var found;
+    while ((found = re.exec(text))) {
+      marks.push({ start: found.index, end: found.index + found[0].length, grams: found[1], pounds: found[2], ratio: found[3] || '' });
+    }
+    var rows = [];
+    var cursor = 0;
+    marks.forEach(function (mark) {
+      var name = text.slice(cursor, mark.start).trim();
+      cursor = mark.end;
+      if (!/[A-Za-z]/.test(name)) return;
+      var row = rowFromMeasure({ name: name, grams: mark.grams, pounds: mark.pounds, ratio: mark.ratio });
+      if (row) rows.push(row);
+    });
+    return rows;
+  }
+
   function parseDataRow(line) {
+    var rows = splitDataRows(line);
+    if (rows.length === 1) return rows[0];
     var text = String(line).replace(/\s+$/g, '');
     var match = text.match(/^(.*?)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)\s+([\d.]+%)\s*$/);
     if (!match) return null;
     var grams = num(match[2]);
     var pounds = num(match[3]);
     if (pounds == null) return null;
-    // The pounds column prints 0 when the weight is only a few grams.
     if (!(pounds > 0) && grams > 0) pounds = grams / 453.59237;
     return { name: match[1].trim(), grams: grams, pounds: pounds, ratio: match[4] };
   }
@@ -122,11 +154,19 @@
           if (!tail || /^\s*Ingredient\b/i.test(lines[index])) { index++; continue; }
           if (isLayoutLine(lines[index])) break;
           if (/Preparation Instructions/i.test(lines[index])) break;
-          if (namedRow(lines[index]) || opensWrap(lines, index) || numbersOnlyRow(lines[index])) break;
+          if (namedRow(lines[index]) || splitDataRows(lines[index]).length || opensWrap(lines, index) || numbersOnlyRow(lines[index])) break;
           ingredient.name = cleanIngredientName((ingredient.name + ' ' + tail).trim());
           index++;
         }
         return index;
+      }
+      var split = splitDataRows(raw);
+      if (split.length > 1) {
+        split.forEach(function (part) {
+          ingredients.push({ name: cleanIngredientName(part.name), pounds: part.pounds, grams: part.grams, unit: 'lb' });
+        });
+        i += 1;
+        continue;
       }
       var named = namedRow(raw);
       if (named) {
@@ -211,11 +251,13 @@
     return blocks;
   }
 
-  function isBlackenedSeasoningName(name) {
+  function isPurchasedSeasoningName(name) {
     var text = normalizeName(name);
     if (!text) return false;
     if (/blackened (chicken|mahi|beef|salmon|shrimp)/.test(text) && !/season|spice|blend|magic|cajun|prudhomme/.test(text)) return false;
-    if (/blackening/.test(text) || /chef paul/.test(text) || /cajun magic/.test(text) || /red fish magic|redfish magic/.test(text)) return true;
+    if (/blackening/.test(text) || /chef paul/.test(text) || /prudhomme/.test(text)) return true;
+    if (/cajun/.test(text) && /season|spice|magic|blend/.test(text)) return true;
+    if (/red fish magic|redfish magic|magic seasoning/.test(text)) return true;
     return /blacken/.test(text) && /season|spice|blend|magic|cajun|red fish|redfish/.test(text);
   }
 
@@ -249,12 +291,24 @@
     recipes.forEach(function (recipe) { recipeByName[normalizeName(recipe.name)] = recipe; });
 
     var totals = {};
+    var skipped = [];
     broadline.forEach(function (item) { addTotal(totals, item.name, item.pounds, 'broadline'); });
     recipes.forEach(function (recipe) {
+      if (isPurchasedSeasoningName(recipe.name)) {
+        (recipe.ingredients || []).forEach(function (ingredient) {
+          skipped.push({ name: ingredient.name, pounds: ingredient.pounds, reason: 'inside the seasoning blend; the blend itself is the purchase', recipe: recipe.name });
+        });
+        return;
+      }
       recipe.ingredients.forEach(function (ingredient) {
-        var key = normalizeName(ingredient.name);
-        if (findByName(broadlineByName, ingredient.name)) return;
-        if (findByName(recipeByName, ingredient.name) && !isBlackenedSeasoningName(ingredient.name)) return;
+        if (findByName(broadlineByName, ingredient.name)) {
+          skipped.push({ name: ingredient.name, pounds: ingredient.pounds, reason: 'already on the broadline list', recipe: recipe.name });
+          return;
+        }
+        if (findByName(recipeByName, ingredient.name) && !isPurchasedSeasoningName(ingredient.name)) {
+          skipped.push({ name: ingredient.name, pounds: ingredient.pounds, reason: 'sub-recipe output, not ordered twice', recipe: recipe.name });
+          return;
+        }
         addTotal(totals, ingredient.name, ingredient.pounds, recipe.name);
       });
     });
@@ -288,7 +342,8 @@
       cookDate: cookDateFrom(text),
       broadline: broadline,
       recipes: recipes,
-      purchases: purchases
+      purchases: purchases,
+      skipped: skipped
     };
   }
 

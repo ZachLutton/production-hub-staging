@@ -426,6 +426,7 @@
     if (!text) return false;
     if (/blackened (chicken|mahi|beef|salmon|shrimp)/.test(text) && !/season|spice|blend|magic|cajun|prudhomme/.test(text)) return false;
     if (/blackening/.test(text) || /chef paul/.test(text) || /cajun magic/.test(text) || /red fish magic|redfish magic/.test(text)) return true;
+    if (/cajun/.test(text) && /season|spice|magic|blend/.test(text)) return true;
     return /blacken/.test(text) && /season|spice|blend|magic|cajun|red fish|redfish/.test(text);
   }
 
@@ -2048,6 +2049,7 @@
     isMeatItem: isMeatItem,
     brisketLibrary: function () { return { name: BRISKET_LIBRARY.name, pounds: BRISKET_LIBRARY.pounds, grams: BRISKET_LIBRARY.grams, where: BRISKET_LIBRARY.where }; },
     recipeLineFor: recipeLineFor,
+    recipeOwner: recipeOwner,
     explainSeasoningLine: explainSeasoningLine,
     isBlackenedSeasoningName: isBlackenedSeasoningName,
     isGlazeSauceOrCondiment: isGlazeSauceOrCondiment,

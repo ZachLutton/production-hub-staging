@@ -33,7 +33,7 @@
     caseSizes: {},
     matches: {},
     catalogHidden: {},
-    showHiddenIngredients: false,
+    showHiddenIngredients: true,
     showHiddenCatalog: false,
     pendingRecipe: null,
     allowRecipeMismatch: false,
@@ -934,11 +934,30 @@
     var verdict = countedLb > 0
       ? 'These lines add ' + countedLb + ' lb to BEK 774477. The par is only the floor under that recipe amount.'
       : 'Nothing in the saved recipe is feeding 774477, so the row stays on the standing par.';
+    var parseNote = '';
+    var pending = state.pendingRecipe;
+    if (pending) {
+      var interesting = [];
+      function watch(kind, name, pounds, extra) {
+        if (!/black|brisket|cajun|prudhomme|redfish|red fish|seasoning/i.test(name || '')) return;
+        interesting.push(kind + ': ' + (pounds == null || pounds === '' ? '' : pounds + ' lb ') + name + (extra ? ' — ' + extra : ''));
+      }
+      (pending.purchases || []).forEach(function (row) { watch('Purchase', row.name, row.pounds); });
+      (pending.recipes || []).forEach(function (recipe) {
+        watch('Recipe', recipe.name, recipe.yieldPounds);
+        (recipe.ingredients || []).forEach(function (item) { watch('Ingredient of ' + recipe.name, item.name, item.pounds); });
+      });
+      (pending.skipped || []).forEach(function (row) { watch('Skipped', row.name, row.pounds, row.reason + (row.recipe ? ' (' + row.recipe + ')' : '')); });
+      parseNote = '<h3>This upload, lines around black and brisket</h3>' + (interesting.length
+        ? '<ul>' + interesting.map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('') + '</ul>'
+        : '<p>This upload has no parsed line whose name contains black, brisket, Cajun, or seasoning.</p>');
+    }
     host.innerHTML = '<h2>Blackened seasoning debug (774477)</h2>' +
-      '<p>Cook date ' + esc(state.weekKey || '(none)') + '. Approved file ' + esc(meta.fileName || '(none)') + '. ' + savedCount + ' ingredient lines saved. Screenshot this whole box.</p>' +
+      '<p>Cook date ' + esc(state.weekKey || '(none)') + '. Approved file ' + esc(meta.fileName || '(none)') + '. ' + savedCount + ' ingredient lines saved. Screenshot this whole box. Re-upload the scaled-recipe PDF so this list uses the new parse.</p>' +
       '<p>' + esc(verdict) + '</p>' + lineHtml +
       '<p>' + (dishes.length ? esc(dishes.join(' · ')) : 'No Blackened Chicken or Blackened Mahi line on the cook list or plate list for this cook date.') + '</p>' +
-      '<p>The approved recipe keeps ingredient lines, not which dish they came from. A line counts only when its own name is the seasoning.</p>';
+      '<p>The approved recipe keeps ingredient lines, not which dish they came from. A line counts only when its own name is the seasoning.</p>' +
+      parseNote;
   }
 
   function render() {

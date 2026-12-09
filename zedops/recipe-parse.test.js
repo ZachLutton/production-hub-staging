@@ -812,6 +812,35 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
   const nestedSeasoning = recipe.purchaseByName(nested, 'Blackening Seasoning');
   assert.equal(nestedSeasoning.pounds, 0.8);
   assert.deepEqual(nestedSeasoning.sources, ['Blackened Mahi Mahi 4 oz', '4 oz Blackened Chicken Breast']);
+  const glued = recipe.parseScaledRecipes([
+    'Water 1 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Water 453 1 100%',
+    'Monday Final Mix In Mixer',
+    'Seasoned Brisket (COOKED) 71.3 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Kosher Salt 133.8 0.3 0.4%',
+    'Spices, pepper, black 66.9 0.1 0.2%',
+    'Beef, brisket, whole, separable lean only, trimmed to 0" fat, all 16904.4 37.3',
+    'grades, cooked, braised',
+    'Blackened Mahi Mahi 4 oz 28.3 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Cajun Seasoning 270 0.6 2%',
+    '4 oz Blackened Chicken Breast 96.4 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Cajun Seasoning 90 0.2 0.2%'
+  ].join('\n'));
+  const pepper = recipe.purchaseByName(glued, 'Spices, pepper, black');
+  const meat = glued.purchases.filter(function (row) { return /brisket, whole/.test(row.name); })[0];
+  assert.equal(pepper.pounds, 0.1);
+  assert.equal(pepper.name, 'Spices, pepper, black');
+  assert.equal(meat.pounds, 37.3);
+  assert.equal(/16904/.test(meat.name), false);
+  assert.equal(/grades, cooked, braised/.test(meat.name), true);
+  const cajun = recipe.purchaseByName(glued, 'Cajun Seasoning');
+  assert.equal(cajun.pounds, 0.8);
+  assert.equal(order.forcedRecipeItemId({ name: 'Cajun Seasoning' }), 'bek__774477');
+  assert.equal(typeof order.recipeOwner, 'function');
   assert.equal(order.orderCases(blackened, { quantity: 0.8, unit: 'lb', source: 'recipe' }, 0), 1);
   const blackenedPar = order.orderNeed(blackened, { standingPar: 1, countUnit: 'container' });
   assert.equal(blackenedPar.source, 'standing par');
