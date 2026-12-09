@@ -130,6 +130,68 @@ test('scaled recipe uses raw weights and does not double count', () => {
   assert.equal(pounds("Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends"), 0.8);
 });
 
+test('a wrapped seasoning or brisket name is not glued onto the previous row', () => {
+  const blocks = fs.readFileSync(path.join(__dirname, 'fixtures', 'scaled-recipe-2026-12-16-wrap.txt'), 'utf8');
+  const header = [
+    'Water 1 Pounds (lbs)',
+    'Ingredient Grams (g) Pounds (lbs) Ratio',
+    'Water 453 1 100%',
+    'Monday Final Mix In Mixer'
+  ].join('\n');
+  function expectRows(parsed) {
+    const pepper = recipe.purchaseByName(parsed, 'Spices, pepper, black');
+    const meat = parsed.purchases.filter(function (row) { return /brisket, whole/.test(row.name); })[0];
+    const seasoning = recipe.purchaseByName(parsed, "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends");
+    assert.equal(pepper.pounds, 0.1);
+    assert.equal(pepper.name, 'Spices, pepper, black');
+    assert.ok(meat, 'brisket row missing');
+    assert.equal(meat.pounds, 37.3);
+    assert.equal(meat.name, 'Beef, brisket, whole, separable lean only, trimmed to 0" fat, all grades, cooked, braised');
+    assert.equal(/16904|pepper/.test(meat.name), false);
+    assert.equal(seasoning.pounds, 0.6);
+    assert.equal(seasoning.name, "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends");
+    assert.equal(order.forcedRecipeItemId(seasoning), 'bek__774477');
+    assert.equal(order.forcedRecipeItemId(meat), 'bek__500370');
+    const glued = parsed.purchases.some(function (row) {
+      return /pepper, black beef, brisket/i.test(row.name);
+    });
+    assert.equal(glued, false);
+  }
+  expectRows(recipe.parseScaledRecipes(header + '\n' + blocks));
+  const tight = blocks.split('\n').map(function (line) { return line.trim(); }).filter(Boolean).join('\n');
+  expectRows(recipe.parseScaledRecipes(header + '\n' + tight));
+
+  const pdf = require('./recipe-pdf.js');
+  function item(text, x, y) { return { str: text, transform: [1, 0, 0, 1, x, y] }; }
+  const shuffled = [
+    item('99.4%', 560, 400),
+    item('37.3', 480, 400),
+    item('16904.4', 400, 400),
+    item('grades, cooked, braised', 40, 386),
+    item('Beef, brisket, whole, separable lean only, trimmed to 0" fat, all', 40, 414),
+    item('0.2%', 560, 428),
+    item('0.1', 480, 428),
+    item('35.2', 400, 428),
+    item('Spices, pepper, black', 40, 428),
+    item('2.1%', 560, 500),
+    item('0.5', 480, 500),
+    item('210', 400, 500),
+    item('Blends', 40, 486),
+    item("Chef Paul Prudhomme's Blackened Redfish Magic Seasoning", 40, 514)
+  ];
+  const laid = pdf.layoutFromItems(shuffled);
+  const fromItems = recipe.parseScaledRecipes(header + '\nSeasoned Brisket (COOKED) 37.5 Pounds (lbs)\nIngredient Grams (g) Pounds (lbs) Ratio\n' + laid);
+  const itemPepper = recipe.purchaseByName(fromItems, 'Spices, pepper, black');
+  const itemMeat = fromItems.purchases.filter(function (row) { return /brisket, whole/.test(row.name); })[0];
+  const itemSeasoning = recipe.purchaseByName(fromItems, "Chef Paul Prudhomme's Blackened Redfish Magic Seasoning Blends");
+  assert.equal(itemPepper.pounds, 0.1);
+  assert.equal(itemMeat.pounds, 37.3);
+  assert.equal(/grades, cooked, braised/.test(itemMeat.name), true);
+  assert.equal(/pepper/.test(itemMeat.name), false);
+  assert.equal(itemSeasoning.pounds, 0.5);
+  assert.equal(/Blends/.test(itemSeasoning.name), true);
+});
+
 test('cases always round up and an exact case does not', () => {
   assert.equal(order.packAmount('11 / 1 LB').perCase, 11);
   assert.equal(order.casesToOrder(31.2, 0, 11), 3);

@@ -1832,7 +1832,7 @@
       return;
     }
     var suggestion = ZedOrder.filterCatalog(row.name, items, { hidden: state.catalogHidden, solidOnly: true })[0];
-    row.catalogId = suggestion ? suggestion.id : '';
+    row.catalogId = (suggestion && suggestion.id) || ZedOrder.forcedRecipeItemId(row) || '';
     row.eachFactor = '';
     row.hideMode = '';
     row.matchSaved = false;

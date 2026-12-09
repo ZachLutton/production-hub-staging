@@ -104,43 +104,20 @@
     return String(value || '').replace(/\s*Preparation Instructions[\s\S]*$/i, '').replace(/\s+/g, ' ').trim();
   }
 
-  function namedRow(line) {
-    var row = parseDataRow(line);
-    return row && row.name ? row : null;
-  }
-
   function numbersOnlyRow(line) {
-    var row = parseDataRow(line);
-    return row && !row.name ? row : null;
+    var text = String(line || '').trim();
+    if (!text) return null;
+    var match = text.match(/^([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)\s+([\d.]+%?)(?:\s+(.+))?$/);
+    if (!match) return null;
+    if (match[4] && /[A-Za-z]/.test(match[4]) === false) match[4] = '';
+    var grams = num(match[1]);
+    var pounds = num(match[2]);
+    if (pounds == null) return null;
+    if (!(pounds > 0) && grams > 0) pounds = grams / 453.59237;
+    return { name: '', grams: grams, pounds: pounds, ratio: match[3], tail: match[4] ? String(match[4]).trim() : '' };
   }
 
-  // A name can sit on the line before the grams/pounds/ratio, and continue after it.
-  function opensWrap(lines, start) {
-    for (var j = start + 1; j < lines.length; j++) {
-      var raw = lines[j];
-      var line = String(raw).trim();
-      if (!line || /^\s*Ingredient\b/i.test(line)) continue;
-      if (/Preparation Instructions/i.test(line)) return false;
-      if (namedRow(raw)) return false;
-      if (numbersOnlyRow(raw)) return true;
-    }
-    return false;
-  }
-
-  function parseIngredients(lines) {
-    var ingredients = [];
-    var i = 0;
-    var skipping = false;
-    while (i < lines.length) {
-      var raw = lines[i];
-      var line = String(raw).trim();
-      if (!line || /^\s*Ingredient\b/i.test(line)) { i++; continue; }
-      if (/Preparation Instructions/i.test(line)) { skipping = true; i++; continue; }
-      if (skipping) {
-        if (namedRow(raw) || opensWrap(lines, i)) skipping = false;
-        else { i++; continue; }
-      }
-      function isLayoutLine(line) {
+  function isLayoutLine(line) {
     var text = String(line || '').trim();
     if (/^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+station\b/i.test(text)) return true;
     if (/^colonnade scaled recipes\b/i.test(text)) return true;
@@ -148,46 +125,82 @@
     return false;
   }
 
-  function absorbTail(index, ingredient) {
-        while (index < lines.length) {
-          var tail = String(lines[index]).trim();
-          if (!tail || /^\s*Ingredient\b/i.test(lines[index])) { index++; continue; }
-          if (isLayoutLine(lines[index])) break;
-          if (/Preparation Instructions/i.test(lines[index])) break;
-          if (namedRow(lines[index]) || splitDataRows(lines[index]).length || opensWrap(lines, index) || numbersOnlyRow(lines[index])) break;
-          ingredient.name = cleanIngredientName((ingredient.name + ' ' + tail).trim());
-          index++;
-        }
-        return index;
+  function isPrepLine(line) {
+    return /Preparation Instructions/i.test(String(line || ''));
+  }
+
+  function nextContent(lines, index) {
+    for (var j = index; j < lines.length; j++) {
+      var text = String(lines[j] || '').trim();
+      if (!text || /^\s*Ingredient\b/i.test(text)) continue;
+      return { index: j, text: text };
+    }
+    return null;
+  }
+
+  // A wrapped ingredient is: name with no numbers, then a numbers-only row, then an optional
+  // numberless tail ("Blends", "grades, cooked, braised"). That tail belongs to this ingredient.
+  // It must not be glued onto the previous completed row.
+  function absorbContinuation(lines, index, item) {
+    while (index < lines.length) {
+      var line = String(lines[index] || '').trim();
+      if (!line || /^\s*Ingredient\b/i.test(line)) { index++; continue; }
+      if (isPrepLine(line) || isLayoutLine(line) || /Pounds\s+\(lbs\)/i.test(line)) break;
+      if (splitDataRows(line).length || numbersOnlyRow(line)) break;
+      var upcoming = nextContent(lines, index + 1);
+      if (upcoming && numbersOnlyRow(upcoming.text)) break;
+      item.name = cleanIngredientName((item.name + ' ' + line).trim());
+      index++;
+    }
+    return index;
+  }
+
+  function pushIngredient(ingredients, row) {
+    if (!row || !row.name) return;
+    ingredients.push({
+      name: cleanIngredientName(row.name),
+      pounds: row.pounds,
+      grams: row.grams,
+      unit: 'lb'
+    });
+  }
+
+  function parseIngredients(lines) {
+    var ingredients = [];
+    var i = 0;
+    var skipping = false;
+    while (i < lines.length) {
+      var line = String(lines[i] || '').trim();
+      if (!line || /^\s*Ingredient\b/i.test(line)) { i++; continue; }
+      if (isPrepLine(line) || isLayoutLine(line)) { skipping = true; i++; continue; }
+      if (skipping) {
+        var ahead = nextContent(lines, i + 1);
+        var starts = splitDataRows(line).length || numbersOnlyRow(line) || (ahead && numbersOnlyRow(ahead.text));
+        if (!starts) { i++; continue; }
+        skipping = false;
       }
-      var split = splitDataRows(raw);
+      var split = splitDataRows(line);
       if (split.length > 1) {
-        split.forEach(function (part) {
-          ingredients.push({ name: cleanIngredientName(part.name), pounds: part.pounds, grams: part.grams, unit: 'lb' });
-        });
-        i += 1;
-        continue;
-      }
-      var named = namedRow(raw);
-      if (named) {
-        var namedItem = { name: cleanIngredientName(named.name), pounds: named.pounds, grams: named.grams, unit: 'lb' };
-        ingredients.push(namedItem);
-        i = absorbTail(i + 1, namedItem);
-        continue;
-      }
-      if (opensWrap(lines, i)) {
-        var parts = [line];
+        split.forEach(function (part) { pushIngredient(ingredients, part); });
         i++;
-        while (i < lines.length && !numbersOnlyRow(lines[i]) && !namedRow(lines[i]) && !/Preparation Instructions/i.test(lines[i]) && !isLayoutLine(lines[i])) {
-          var mid = String(lines[i]).trim();
-          if (mid && !/^\s*Ingredient\b/i.test(lines[i])) parts.push(mid);
-          i++;
-        }
-        var row = numbersOnlyRow(lines[i]);
-        if (!row) { i++; continue; }
-        var wrapped = { name: cleanIngredientName(parts.join(' ')), pounds: row.pounds, grams: row.grams, unit: 'lb' };
-        ingredients.push(wrapped);
-        i = absorbTail(i + 1, wrapped);
+        continue;
+      }
+      if (split.length === 1) {
+        var sameLine = { name: split[0].name, pounds: split[0].pounds, grams: split[0].grams };
+        i++;
+        i = absorbContinuation(lines, i, sameLine);
+        pushIngredient(ingredients, sameLine);
+        continue;
+      }
+      var upcoming = nextContent(lines, i + 1);
+      if (upcoming && numbersOnlyRow(upcoming.text)) {
+        var wrapped = { name: line, pounds: 0, grams: null };
+        var measure = numbersOnlyRow(lines[upcoming.index]);
+        wrapped.pounds = measure.pounds;
+        wrapped.grams = measure.grams;
+        if (measure.tail) wrapped.name = cleanIngredientName(wrapped.name + ' ' + measure.tail);
+        i = absorbContinuation(lines, upcoming.index + 1, wrapped);
+        pushIngredient(ingredients, wrapped);
         continue;
       }
       i++;
