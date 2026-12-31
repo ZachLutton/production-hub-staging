@@ -1010,7 +1010,7 @@ test('food follows the temp zone, even on a supply shelf, and a supply par saves
   await storage.setPar(db, 'colonnade', pecan.id, { value: 2, unit: 'each' });
   assert.equal((await db.ref('staging_zedops_pars/colonnade/bek__122588/value').once('value')).val(), 2);
   assert.equal((await db.ref('staging_zedops_pars/colonnade/bek__122588').once('value')).val().unit, 'each');
-  const orderLines = page.slice(page.indexOf('function bekOrderLines'), page.indexOf("getElementById('pdfOrder')"));
+  const orderLines = page.slice(page.indexOf('function bekOrderIds'), page.indexOf("getElementById('pdfOrder')"));
   assert.equal(orderLines.includes('meal_container'), false);
 });
 
@@ -1040,7 +1040,7 @@ test('food need ignores the BEK par and supplies keep the standing par', () => {
   const parFn = page.slice(page.indexOf('function parOf'), page.indexOf('function recipeNeed'));
   assert.equal(parFn.includes('guidePar'), false);
   assert.equal(page.includes('standing par'), true);
-  assert.equal(page.includes('function bekOrderLines'), true);
+  assert.equal(page.includes('function bekOrderRows'), true);
   assert.equal(page.includes('needLabel(needFor'), true);
 });
 

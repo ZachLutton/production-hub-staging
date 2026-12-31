@@ -2721,24 +2721,55 @@
     };
     reader.readAsArrayBuffer(file);
   });
-  function bekOrderLines() {
-    var lines = [ZedBek.formatCycle(state.weekKey), 'Food need is the approved scaled recipe. Cups and lids from the plate list are included. Meal containers are not. Cases round up.', ''];
+  function bekOrderIds() {
+    var guide = ZedCatalog.asList(state.catalog.shelf.guide);
+    var special = ZedCatalog.asList(state.catalog.shelf.special);
+    var extras = [];
+    if (state.catalog.items.bek__231714 && guide.indexOf('bek__231714') === -1 && special.indexOf('bek__231714') === -1) extras.push('bek__231714');
+    SHELF_EXTRAS.forEach(function (extra) {
+      if (guide.indexOf(extra.id) === -1 && special.indexOf(extra.id) === -1 && extras.indexOf(extra.id) === -1) extras.push(extra.id);
+    });
+    return ZedPdf.orderPdfIds(guide, special, extras);
+  }
+  function bekOrderRows() {
     var list = stores();
-    var orderIds = ZedCatalog.asList(state.catalog.shelf.guide).concat(ZedCatalog.asList(state.catalog.shelf.special));
-    if (orderIds.indexOf('bek__231714') === -1 && state.catalog.items.bek__231714) orderIds.push('bek__231714');
-    withShelfExtraIds(orderIds);
-    orderIds.forEach(function (id) {
+    var rows = [];
+    bekOrderIds().forEach(function (id) {
       var item = shelfItem(id);
       if (!item || !ZedBek.isShown(item) || item.kind === 'vendor_check') return;
-      var parts = list.map(function (loc) {
+      var orderQty = 0;
+      var needs = [];
+      var orders = [];
+      list.forEach(function (loc) {
         var row = { id: id, item: item, legacyKey: '', source: 'guide' };
-        if (idleSlab(row)) return '';
-        return loc.name + ' ' + needLabel(needFor(row, loc)) + ', order ' + orderLabel(orderFor(row, loc));
-      }).filter(Boolean);
-      if (!parts.length) return;
-      lines.push((item.itemNumber || 'no BEK #') + ' ' + item.name + ' | ' + parts.join(' | '));
+        var ordered = orderFor(row, loc);
+        var amount = Number(ordered && ordered.amount) || 0;
+        if (ordered && Number(ordered.plusCases) > 0) amount += Number(ordered.plusCases);
+        if (amount > orderQty) orderQty = amount;
+        needs.push(loc.name + ' ' + ZedOrder.needText(needFor(row, loc)));
+        orders.push(loc.name + ' ' + orderLabel(ordered));
+      });
+      rows.push({
+        number: item.itemNumber || '',
+        name: item.name || '',
+        pack: item.pack || '',
+        need: needs.join('\n'),
+        order: orders.join('\n'),
+        orderQty: orderQty
+      });
     });
-    return lines;
+    return rows;
+  }
+  function bekOrderPdf() {
+    return ZedPdf.buildOrderPdf({
+      title: 'Weekly BEK order',
+      subtitle: ZedBek.formatCycle(state.weekKey),
+      note: 'Guide order. Green = order. Red = 0.',
+      rows: bekOrderRows()
+    });
+  }
+  function downloadBekOrderPdf() {
+    ZedPdf.downloadPdf('bek-order-' + state.weekKey + '.pdf', bekOrderPdf());
   }
   function confirmOrder() {
     var flags = [];
@@ -2757,7 +2788,7 @@
     if (!button) return;
     if (!confirmOrder()) return;
     rememberPlaced(state.weekKey);
-    ZedPdf.downloadPdf('bek-order-' + state.weekKey + '.pdf', ZedPdf.buildPdf({ title: 'Weekly BEK order', lines: bekOrderLines() }));
+    downloadBekOrderPdf();
     setPageStatus('Order submitted. The BEK PDF downloaded.');
   });
   function chicagoClock(now) {
@@ -2954,7 +2985,7 @@
   });
   document.getElementById('pdfOrder').addEventListener('click', function () {
     if (!confirmOrder()) return;
-    ZedPdf.downloadPdf('bek-order-' + state.weekKey + '.pdf', ZedPdf.buildPdf({ title: 'Weekly BEK order', lines: bekOrderLines() }));
+    downloadBekOrderPdf();
   });
   document.getElementById('pdfSpecial').addEventListener('click', function () {
     var lines = ['Send this list direct to the BEK rep.', ZedBek.formatCycle(state.weekKey), 'Food on this list uses the approved scaled recipe, not the BEK par.', ''];

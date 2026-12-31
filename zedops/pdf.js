@@ -279,6 +279,157 @@
     return bytes;
   }
 
+  // Guide order stays the BEK shelf order. Specials and extras that are not on that shelf go at the end.
+  function orderPdfIds(guide, special, extras) {
+    var ids = [];
+    function add(id) {
+      if (!id || ids.indexOf(id) !== -1) return;
+      ids.push(id);
+    }
+    (guide || []).forEach(add);
+    (special || []).forEach(add);
+    (extras || []).forEach(add);
+    return ids;
+  }
+
+  function orderTone(orderQty) {
+    return Number(orderQty) > 0 ? 'order' : 'skip';
+  }
+
+  // Letter order sheet. Green means order more than zero. Red means every store is at zero.
+  function buildOrderPdf(doc) {
+    var title = String((doc && doc.title) || 'Weekly BEK order');
+    var subtitle = String((doc && doc.subtitle) || '');
+    var note = String((doc && doc.note) || '');
+    var rows = (doc && doc.rows) || [];
+    function cellLines(text, chars) {
+      var parts = String(text == null || text === '' ? '' : text).split(/\n/);
+      var lines = [];
+      parts.forEach(function (part) {
+        wrapWidth(part, chars).forEach(function (line) { lines.push(line); });
+      });
+      if (!lines.length) lines.push('');
+      return lines;
+    }
+    var columns = [
+      { key: 'number', label: 'BEK #', x: 28 },
+      { key: 'name', label: 'Item', x: 72 },
+      { key: 'pack', label: 'Pack', x: 248 },
+      { key: 'need', label: 'Need', x: 338 },
+      { key: 'order', label: 'Order', x: 468 }
+    ];
+    var blocks = rows.map(function (row) {
+      var nameLines = wrapWidth(row.name || '', 28);
+      var packLines = wrapWidth(row.pack || '', 14);
+      var needLines = cellLines(row.need || '', 20);
+      var orderLines = cellLines(row.order == null || row.order === '' ? '0' : String(row.order), 18);
+      return {
+        tone: orderTone(row.orderQty),
+        number: row.number || '',
+        nameLines: nameLines,
+        packLines: packLines,
+        needLines: needLines,
+        orderLines: orderLines
+      };
+    });
+    var pages = [];
+    var current = [];
+    var used = 0;
+    var limit = 640;
+    function rowHeight(block) {
+      var lines = Math.max(1, block.nameLines.length, block.packLines.length, block.needLines.length, block.orderLines.length);
+      return 5 + lines * 11;
+    }
+    blocks.forEach(function (block) {
+      var height = rowHeight(block);
+      if (used + height > limit && current.length) {
+        pages.push(current);
+        current = [];
+        used = 0;
+      }
+      current.push(block);
+      used += height;
+    });
+    if (current.length) pages.push(current);
+    if (!pages.length) pages.push([]);
+
+    var objects = [];
+    function add(body) {
+      objects.push(body);
+      return objects.length;
+    }
+    var regular = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    var bold = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+    var pageIds = [];
+    pages.forEach(function (blocksOnPage, pageIndex) {
+      var cmds = [];
+      cmds.push('0.16 0.16 0.16 rg');
+      cmds.push('0 736 612 56 re f');
+      cmds.push('BT /F2 13 Tf 1 1 1 rg 1 0 0 1 28 768 Tm (' + pdfString(title) + ') Tj ET');
+      if (subtitle) cmds.push('BT /F1 8 Tf 1 1 1 rg 1 0 0 1 28 752 Tm (' + pdfString(subtitle) + ') Tj ET');
+      cmds.push('0.87 0.96 0.89 rg 28 716 12 10 re f');
+      cmds.push('BT /F1 8 Tf 0.08 0.08 0.08 rg 1 0 0 1 44 718 Tm (' + pdfString('Order') + ') Tj ET');
+      cmds.push('0.99 0.89 0.89 rg 88 716 12 10 re f');
+      cmds.push('BT /F1 8 Tf 0.08 0.08 0.08 rg 1 0 0 1 104 718 Tm (' + pdfString('Do not order / 0') + ') Tj ET');
+      if (note) cmds.push('BT /F1 7 Tf 0.25 0.25 0.25 rg 1 0 0 1 220 718 Tm (' + pdfString(note) + ') Tj ET');
+      cmds.push('0.25 0.25 0.25 rg');
+      columns.forEach(function (col) {
+        cmds.push('BT /F2 8 Tf 1 0 0 1 ' + col.x + ' 700 Tm (' + pdfString(col.label) + ') Tj ET');
+      });
+      cmds.push('0.75 0.75 0.75 RG 0.6 w 28 694 m 584 694 l S');
+      var y = 680;
+      blocksOnPage.forEach(function (block) {
+        var height = rowHeight(block);
+        if (block.tone === 'order') cmds.push('0.87 0.96 0.89 rg');
+        else cmds.push('0.99 0.89 0.89 rg');
+        cmds.push('28 ' + (y - height + 10) + ' 556 ' + height + ' re f');
+        cmds.push('0.08 0.08 0.08 rg');
+        cmds.push('BT /F1 8 Tf 1 0 0 1 28 ' + y + ' Tm (' + pdfString(block.number) + ') Tj ET');
+        block.nameLines.forEach(function (line, index) {
+          cmds.push('BT /F1 8 Tf 1 0 0 1 72 ' + (y - index * 11) + ' Tm (' + pdfString(line) + ') Tj ET');
+        });
+        block.packLines.forEach(function (line, index) {
+          cmds.push('BT /F1 8 Tf 1 0 0 1 248 ' + (y - index * 11) + ' Tm (' + pdfString(line) + ') Tj ET');
+        });
+        block.needLines.forEach(function (line, index) {
+          cmds.push('BT /F1 8 Tf 1 0 0 1 338 ' + (y - index * 11) + ' Tm (' + pdfString(line) + ') Tj ET');
+        });
+        block.orderLines.forEach(function (line, index) {
+          cmds.push('BT /F2 8 Tf 1 0 0 1 468 ' + (y - index * 11) + ' Tm (' + pdfString(line) + ') Tj ET');
+        });
+        cmds.push('0.82 0.82 0.82 RG 0.4 w 28 ' + (y - height + 10) + ' m 584 ' + (y - height + 10) + ' l S');
+        y -= height;
+      });
+      cmds.push('0.35 0.35 0.35 rg');
+      cmds.push('BT /F1 8 Tf 1 0 0 1 480 28 Tm (' + pdfString('Page ' + (pageIndex + 1) + ' of ' + pages.length) + ') Tj ET');
+      var stream = cmds.join('\n');
+      var contentId = add('<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream');
+      var pageId = add('<< /Type /Page /Parent PAGES /MediaBox [0 0 612 792] /Contents ' + contentId + ' 0 R /Resources << /Font << /F1 ' + regular + ' 0 R /F2 ' + bold + ' 0 R >> >> >>');
+      pageIds.push(pageId);
+    });
+    var kids = pageIds.map(function (id) { return id + ' 0 R'; }).join(' ');
+    var pagesId = add('<< /Type /Pages /Count ' + pageIds.length + ' /Kids [' + kids + '] >>');
+    var catalogId = add('<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>');
+    objects = objects.map(function (body) { return body.replace('Parent PAGES', 'Parent ' + pagesId + ' 0 R'); });
+
+    var out = '%PDF-1.4\n';
+    var offsets = [0];
+    objects.forEach(function (body, index) {
+      offsets.push(out.length);
+      out += (index + 1) + ' 0 obj\n' + body + '\nendobj\n';
+    });
+    var xref = out.length;
+    out += 'xref\n0 ' + (objects.length + 1) + '\n';
+    out += '0000000000 65535 f \n';
+    for (var n = 1; n <= objects.length; n++) {
+      out += String(offsets[n]).padStart(10, '0') + ' 00000 n \n';
+    }
+    out += 'trailer << /Size ' + (objects.length + 1) + ' /Root ' + catalogId + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+    var bytes = new Uint8Array(out.length);
+    for (var c = 0; c < out.length; c++) bytes[c] = out.charCodeAt(c) & 0xff;
+    return bytes;
+  }
+
   function downloadPdf(filename, bytes) {
     var blob = new Blob([bytes], { type: 'application/pdf' });
     var url = URL.createObjectURL(blob);
@@ -291,5 +442,5 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  return { buildPdf: buildPdf, buildSheetPdf: buildSheetPdf, downloadPdf: downloadPdf, escapePdf: escapePdf, pdfString: pdfString };
+  return { buildPdf: buildPdf, buildSheetPdf: buildSheetPdf, buildOrderPdf: buildOrderPdf, orderPdfIds: orderPdfIds, orderTone: orderTone, downloadPdf: downloadPdf, escapePdf: escapePdf, pdfString: pdfString };
 });
